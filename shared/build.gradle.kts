@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -24,6 +25,10 @@ kotlin {
                 .toInt()
 
         androidResources.enable = true
+
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_21)
+        }
 
         withHostTestBuilder {
         }.configure {
