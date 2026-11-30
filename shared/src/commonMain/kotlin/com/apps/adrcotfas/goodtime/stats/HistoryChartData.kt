@@ -138,21 +138,44 @@ fun computeHistoryChartData(
         tmpDate = tmpDate.plus(iterationData.step)
     }
 
+    val workDayStartMillis = workDayStart.seconds.inWholeMilliseconds
+
+    // day to (label to duration)
+    val dailyData = mutableMapOf<LocalDate, MutableMap<String, Long>>()
     sessions.forEach { session ->
         if (session.isWork) {
-            val date = toLocalDateTime(session.timestamp - workDayStart.seconds.inWholeMilliseconds).date
             val label = if (aggregate) Label.DEFAULT_LABEL_NAME else session.label
-            val dateToConsider =
-                when (type) {
-                    HistoryIntervalType.DAYS -> date
-                    HistoryIntervalType.WEEKS -> date.firstDayOfWeekInThisWeek(firstDayOfWeek)
-                    HistoryIntervalType.MONTHS -> LocalDate(date.year, date.month, 1)
-                    HistoryIntervalType.QUARTERS -> date.firstDayOfThisQuarter()
-                    HistoryIntervalType.YEARS -> LocalDate(date.year, 1, 1)
+            if (overviewType == OverviewType.TIME) {
+                session.dailyContributions(workDayStartMillis).forEach { (date, duration) ->
+                    if (duration > 0) {
+                        dailyData.getOrPut(date) { mutableMapOf() }.merge(label, duration, Long::plus)
+                    }
                 }
+            } else {
+                val date = toLocalDateTime(session.timestamp - workDayStartMillis).date
+                dailyData.getOrPut(date) { mutableMapOf() }.merge(label, 1L, Long::plus)
+            }
+        }
+    }
 
-            intermediateData[dateToConsider]?.let {
-                it[label] = (it[label] ?: 0L) + if (overviewType == OverviewType.TIME) session.duration else 1
+    dailyData.forEach { (date, values) ->
+        val dateToConsider =
+            when (type) {
+                HistoryIntervalType.DAYS -> date
+                HistoryIntervalType.WEEKS -> date.firstDayOfWeekInThisWeek(firstDayOfWeek)
+                HistoryIntervalType.MONTHS -> LocalDate(date.year, date.month, 1)
+                HistoryIntervalType.QUARTERS -> date.firstDayOfThisQuarter()
+                HistoryIntervalType.YEARS -> LocalDate(date.year, 1, 1)
+            }
+        val valuesToAdd =
+            if (overviewType == OverviewType.TIME) {
+                values.cappedToDayLimit()
+            } else {
+                values
+            }
+        intermediateData[dateToConsider]?.let { bucket ->
+            valuesToAdd.forEach { (label, duration) ->
+                bucket[label] = (bucket[label] ?: 0L) + duration
             }
         }
     }
@@ -167,6 +190,76 @@ fun computeHistoryChartData(
     }
 
     return HistoryChartData(x = x, y = y)
+}
+
+/** The maximum amount of time that can be credited to a single day. */
+const val MAX_MINUTES_PER_DAY = 24L * 60L
+
+/**
+ * Upper bound for the y axis: a day can't hold more than 24 hours, a week more than
+ * 7 days, and so on. This is only a limit; the actual scale stays proportional to
+ * the data until it reaches this bound.
+ */
+val HistoryIntervalType.maxDurationMinutes: Long
+    get() = when (this) {
+        HistoryIntervalType.DAYS -> MAX_MINUTES_PER_DAY
+        HistoryIntervalType.WEEKS -> 7 * MAX_MINUTES_PER_DAY
+        HistoryIntervalType.MONTHS -> 31 * MAX_MINUTES_PER_DAY
+        HistoryIntervalType.QUARTERS -> 92 * MAX_MINUTES_PER_DAY
+        HistoryIntervalType.YEARS -> 366 * MAX_MINUTES_PER_DAY
+    }
+
+/**
+ * Splits a session's duration across the (work day adjusted) days it spans.
+ *
+ * The session's start is derived from its end timestamp and the time it actually
+ * occupied (duration + interruptions). A timer started at 12:00 on Saturday and
+ * stopped at 12:00 on Monday therefore contributes 12h to Saturday, 24h to Sunday
+ * and 12h to Monday, instead of crediting the whole 48h to Monday.
+ */
+private fun Session.dailyContributions(workDayStartMillis: Long): List<Pair<LocalDate, Long>> {
+    if (duration <= 0L) return emptyList()
+
+    val span = (duration + interruptions) * 60_000L
+    val start = timestamp - span
+    val endDate = toLocalDateTime(timestamp - workDayStartMillis).date
+    if (span <= 0L || start >= timestamp) return listOf(endDate to duration)
+
+    val segments = mutableListOf<Pair<LocalDate, Long>>()
+    var cursor = start
+    while (cursor < timestamp) {
+        val date = toLocalDateTime(cursor - workDayStartMillis).date
+        val nextDayStart = date.plus(DatePeriod(days = 1)).toEpochMilliseconds() + workDayStartMillis
+        val segmentEnd = minOf(timestamp, nextDayStart)
+        if (segmentEnd <= cursor) break
+        segments += date to (segmentEnd - cursor)
+        cursor = segmentEnd
+    }
+    if (segments.isEmpty()) return listOf(endDate to duration)
+
+    val totalSpan = segments.sumOf { it.second }
+    val contributions = segments.map { (date, length) -> date to duration * length / totalSpan }.toMutableList()
+    val remainder = duration - contributions.sumOf { it.second }
+    if (remainder != 0L) {
+        val index = contributions.indexOfLast { it.second > 0 }.takeIf { it >= 0 } ?: contributions.lastIndex
+        contributions[index] = contributions[index].let { (date, value) -> date to (value + remainder) }
+    }
+    return contributions
+}
+
+/** Makes sure that the sum of [this] doesn't exceed [MAX_MINUTES_PER_DAY], keeping the label proportions. */
+private fun Map<String, Long>.cappedToDayLimit(): Map<String, Long> {
+    val total = values.sum()
+    if (total <= MAX_MINUTES_PER_DAY) return this
+
+    val factor = MAX_MINUTES_PER_DAY.toDouble() / total
+    val capped = entries.associateTo(LinkedHashMap(size)) { (label, value) -> label to (value * factor).toLong() }
+    val remainder = MAX_MINUTES_PER_DAY - capped.values.sum()
+    if (remainder > 0) {
+        val (label, value) = capped.maxBy { it.value }
+        capped[label] = value + remainder
+    }
+    return capped
 }
 
 /**

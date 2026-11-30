@@ -48,6 +48,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -761,6 +762,21 @@ class TimerManagerTest {
             0,
         )
         assertEquals(timerManager.timerData.value.runtime.type, TimerType.FOCUS)
+    }
+
+    @Test
+    fun `Count-up session over the hard limit is saved at the hard limit`() = runTest {
+        settingsRepo.update { it.copy(labelName = countUpLabel.name) }
+        timerManager.start()
+
+        // Simulate the app not being able to catch up for days (process killed / device off).
+        timeProvider.elapsedRealtime += 4.days.inWholeMilliseconds
+        testScope.advanceTimeBy(4.days)
+
+        assertTrue(timerManager.catchUpIfExpired())
+
+        val savedSession = localDataRepo.selectAllSessions().first().single()
+        assertEquals(COUNT_UP_HARD_LIMIT / 60_000, savedSession.duration)
     }
 
     @Test
