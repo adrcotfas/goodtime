@@ -46,6 +46,7 @@ import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.stats.StatisticsHistoryViewModel
+import com.apps.adrcotfas.goodtime.stats.maxDurationMinutes
 import com.apps.adrcotfas.goodtime.ui.DropdownMenuBox
 import com.apps.adrcotfas.goodtime.ui.getLabelColor
 import com.patrykandpatrick.vico.compose.cartesian.AutoScrollCondition
@@ -55,6 +56,7 @@ import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.columnSeries
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
@@ -70,6 +72,7 @@ import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
+import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
 import goodtime_productivity.shared.generated.resources.Res
 import goodtime_productivity.shared.generated.resources.labels_default_label_name
@@ -190,6 +193,7 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
             LineHistoryChart(
                 modifier = modifier,
                 modelProducer = modelProducer,
+                type = type,
                 isTimeOverviewType = isTimeOverviewType,
                 primaryColor = primaryColor,
             )
@@ -197,11 +201,23 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
             BarHistoryChart(
                 modifier = modifier,
                 modelProducer = modelProducer,
+                type = type,
                 isTimeOverviewType = isTimeOverviewType,
                 colors = colors,
             )
         }
     }
+}
+
+/**
+ * Keeps the y axis proportional to the data, but never above [cap] (24h for days,
+ * 168h for weeks, and so on). Values above the cap are clipped by the chart.
+ */
+private class CappedRangeProvider(
+    private val cap: Double,
+    private val delegate: CartesianLayerRangeProvider = CartesianLayerRangeProvider.auto(),
+) : CartesianLayerRangeProvider by delegate {
+    override fun getMaxY(minY: Double, maxY: Double, extraStore: ExtraStore): Double = delegate.getMaxY(minY, maxY, extraStore).coerceAtMost(cap)
 }
 
 private val timeStartAxisValueFormatter =
@@ -215,9 +231,18 @@ private val sessionsStartAxisItemPlacer = VerticalAxis.ItemPlacer.step({ 5.0 })
 private fun BarHistoryChart(
     modifier: Modifier = Modifier,
     modelProducer: CartesianChartModelProducer,
+    type: HistoryIntervalType,
     isTimeOverviewType: Boolean,
     colors: List<Color>,
 ) {
+    val rangeProvider =
+        remember(type, isTimeOverviewType) {
+            if (isTimeOverviewType) {
+                CappedRangeProvider(type.maxDurationMinutes.toDouble())
+            } else {
+                CartesianLayerRangeProvider.auto()
+            }
+        }
     val defaultLabelName = stringResource(Res.string.labels_default_label_name)
     val othersLabelName = stringResource(Res.string.labels_others)
     val totalLabel = stringResource(Res.string.stats_total)
@@ -254,6 +279,7 @@ private fun BarHistoryChart(
             chart =
             rememberCartesianChart(
                 rememberColumnCartesianLayer(
+                    rangeProvider = rangeProvider,
                     columnProvider =
                     ColumnCartesianLayer.ColumnProvider.series(
                         colors.mapIndexed { _, color ->
@@ -301,9 +327,18 @@ private fun BarHistoryChart(
 private fun LineHistoryChart(
     modifier: Modifier = Modifier,
     modelProducer: CartesianChartModelProducer,
+    type: HistoryIntervalType,
     isTimeOverviewType: Boolean,
     primaryColor: Color,
 ) {
+    val rangeProvider =
+        remember(type, isTimeOverviewType) {
+            if (isTimeOverviewType) {
+                CappedRangeProvider(type.maxDurationMinutes.toDouble())
+            } else {
+                CartesianLayerRangeProvider.auto()
+            }
+        }
     val scrollState =
         rememberVicoScrollState(
             scrollEnabled = true,
@@ -331,6 +366,7 @@ private fun LineHistoryChart(
             chart =
             rememberCartesianChart(
                 rememberLineCartesianLayer(
+                    rangeProvider = rangeProvider,
                     pointSpacing = 36.dp,
                     lineProvider =
                     LineCartesianLayer.LineProvider.series(

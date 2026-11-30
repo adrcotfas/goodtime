@@ -174,7 +174,10 @@ class TimerManager(
                 val isActive = value.runtime.state.isActive
                 val isCountdown = value.label.isCountdown
 
-                if (isCountdown != it.isCountdown) {
+                // On a cold start the default label is used until the real one is loaded, so
+                // don't treat that first emission as a profile change: a restored session would
+                // otherwise be reset (and saved) with the wrong profile.
+                if (value.isReady && isCountdown != it.isCountdown) {
                     log.i { "reset the timer because the profile type changed" }
                     reset()
                 }
@@ -657,6 +660,7 @@ class TimerManager(
 
     private fun createFinishedSession(notes: String = ""): Session? {
         updatePausedTime()
+        clampCountUpToHardLimit()
         val result =
             FinishedSessionFactory.create(
                 data = timerData.value,
@@ -673,6 +677,24 @@ class TimerManager(
             it.copy(completedMinutes = completedMinutes)
         }
         return session
+    }
+
+    /**
+     * A count-up focus session can end up days long when the app couldn't catch up on
+     * the hard limit (e.g. the device was off or the process was killed). Clamp the
+     * end time so the saved session never exceeds [COUNT_UP_HARD_LIMIT], no matter
+     * which reset/finish path got us here.
+     */
+    private fun clampCountUpToHardLimit() {
+        val data = timerData.value
+        if (data.getTimerProfile().isCountdown || !data.runtime.type.isFocus) return
+
+        val elapsed = timeProvider.elapsedRealtime() - data.runtime.startTime - data.runtime.timeSpentPaused
+        if (elapsed <= COUNT_UP_HARD_LIMIT) return
+
+        val clampedEndTime = data.runtime.startTime + COUNT_UP_HARD_LIMIT + data.runtime.timeSpentPaused
+        _timerData.update { it.copy(runtime = it.runtime.copy(endTime = clampedEndTime)) }
+        log.i { "Clamped count-up session to the hard limit ($COUNT_UP_HARD_LIMIT ms)" }
     }
 
     private fun incrementStreak() {

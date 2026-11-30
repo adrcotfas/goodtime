@@ -17,6 +17,7 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
+import com.apps.adrcotfas.goodtime.common.Time
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
@@ -25,8 +26,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 class HistoryChartDataTest {
     @Test
@@ -124,7 +127,8 @@ class HistoryChartDataTest {
 
     @Test
     fun historyDaysPlacesSessionsInTheirBuckets() {
-        val now = Clock.System.now().toEpochMilliseconds()
+        // Noon is safely inside the day, so distribution across midnight can't affect the expectations.
+        val now = Time.startOfTodayAdjusted(0) + 12.hours.inWholeMilliseconds
         val sessions =
             listOf(
                 Session.create(timestamp = now, duration = 10, interruptions = 0, label = "a", isWork = true),
@@ -146,5 +150,157 @@ class HistoryChartDataTest {
         assertEquals(listOf(7L, 10L), data.y.getValue("a").takeLast(2))
         assertEquals(listOf(0L, 5L), data.y.getValue("b").takeLast(2))
         assertEquals(17L, data.y.getValue("a").sum())
+    }
+
+    @Test
+    fun `long session is distributed across the days it spans`() {
+        val now = Time.startOfTodayAdjusted(0) + 12.hours.inWholeMilliseconds
+        val duration = 4 * MAX_MINUTES_PER_DAY + 60
+        val sessions =
+            listOf(
+                Session.create(
+                    timestamp = now,
+                    duration = duration,
+                    interruptions = 0,
+                    label = "a",
+                    isWork = true,
+                ),
+            )
+        val data =
+            computeHistoryChartData(
+                sessions = sessions,
+                labels = listOf("a"),
+                workDayStart = 0,
+                firstDayOfWeek = DayOfWeek.MONDAY,
+                type = HistoryIntervalType.DAYS,
+                overviewType = OverviewType.TIME,
+                aggregate = true,
+            )
+
+        val values = data.y.getValue(Label.DEFAULT_LABEL_NAME)
+        assertEquals(duration, values.sum())
+        assertTrue(values.all { it <= MAX_MINUTES_PER_DAY })
+        assertTrue(values.count { it > 0 } > 1, "The session should be spread over multiple days")
+    }
+
+    @Test
+    fun `session is distributed by the hours spent in each day`() {
+        // Started two days ago at noon, stopped today at noon -> 12h, 24h, 12h.
+        val now = Time.startOfTodayAdjusted(0) + 12.hours.inWholeMilliseconds
+        val sessions =
+            listOf(
+                Session.create(
+                    timestamp = now,
+                    duration = 48 * 60L,
+                    interruptions = 0,
+                    label = "a",
+                    isWork = true,
+                ),
+            )
+        val data =
+            computeHistoryChartData(
+                sessions = sessions,
+                labels = listOf("a"),
+                workDayStart = 0,
+                firstDayOfWeek = DayOfWeek.MONDAY,
+                type = HistoryIntervalType.DAYS,
+                overviewType = OverviewType.TIME,
+                aggregate = true,
+            )
+
+        val values = data.y.getValue(Label.DEFAULT_LABEL_NAME)
+        assertEquals(listOf(12 * 60L, 24 * 60L, 12 * 60L), values.takeLast(3))
+    }
+
+    @Test
+    fun `long session stays within the interval limits`() {
+        val now = Time.startOfTodayAdjusted(0) + 12.hours.inWholeMilliseconds
+        val duration = 4 * MAX_MINUTES_PER_DAY + 60
+        val sessions =
+            listOf(
+                Session.create(
+                    timestamp = now,
+                    duration = duration,
+                    interruptions = 0,
+                    label = "a",
+                    isWork = true,
+                ),
+            )
+
+        HistoryIntervalType.entries.forEach { type ->
+            val data =
+                computeHistoryChartData(
+                    sessions = sessions,
+                    labels = listOf("a"),
+                    workDayStart = 0,
+                    firstDayOfWeek = DayOfWeek.MONDAY,
+                    type = type,
+                    overviewType = OverviewType.TIME,
+                    aggregate = true,
+                )
+            val values = data.y.getValue(Label.DEFAULT_LABEL_NAME)
+            assertEquals(duration, values.sum(), "Wrong total for $type")
+            assertTrue(
+                values.all { it <= type.maxDurationMinutes },
+                "Bucket above the limit for $type",
+            )
+        }
+    }
+
+    @Test
+    fun `daily total is capped at 24 hours`() {
+        val now = Time.startOfTodayAdjusted(0) + 12.hours.inWholeMilliseconds
+        val sessions =
+            List(4) {
+                Session.create(
+                    timestamp = now,
+                    duration = 8 * 60L,
+                    interruptions = 0,
+                    label = "a",
+                    isWork = true,
+                )
+            }
+        val data =
+            computeHistoryChartData(
+                sessions = sessions,
+                labels = listOf("a"),
+                workDayStart = 0,
+                firstDayOfWeek = DayOfWeek.MONDAY,
+                type = HistoryIntervalType.DAYS,
+                overviewType = OverviewType.TIME,
+                aggregate = true,
+            )
+
+        val values = data.y.getValue(Label.DEFAULT_LABEL_NAME)
+        assertEquals(MAX_MINUTES_PER_DAY, values.sum())
+        assertEquals(MAX_MINUTES_PER_DAY, values.last())
+    }
+
+    @Test
+    fun `sessions overview counts a long session once on its end day`() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val sessions =
+            listOf(
+                Session.create(
+                    timestamp = now,
+                    duration = 4 * MAX_MINUTES_PER_DAY,
+                    interruptions = 0,
+                    label = "a",
+                    isWork = true,
+                ),
+            )
+        val data =
+            computeHistoryChartData(
+                sessions = sessions,
+                labels = listOf("a"),
+                workDayStart = 0,
+                firstDayOfWeek = DayOfWeek.MONDAY,
+                type = HistoryIntervalType.DAYS,
+                overviewType = OverviewType.SESSIONS,
+                aggregate = false,
+            )
+
+        assertEquals(1L, data.y.getValue("a").sum())
+        assertEquals(1L, data.y.getValue("a").last())
     }
 }
