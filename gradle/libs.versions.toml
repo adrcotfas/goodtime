@@ -51,7 +51,7 @@ leakcanary = "2.14"
 androidx-benchmark = "1.5.0"
 androidx-uiautomator = "2.4.1"
 
-uiBackhandler = "1.12.2"
+uiBackhandler = "1.13.0"
 vico = "3.4.0-next.1"
 
 work = "2.12.0"
