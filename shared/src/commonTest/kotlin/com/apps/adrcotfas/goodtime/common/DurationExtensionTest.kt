@@ -31,6 +31,14 @@ import kotlin.time.Duration.Companion.minutes
 
 class DurationExtensionTest {
     @Test
+    fun `the first Monday of the next ISO year can fall in December`() {
+        assertEquals(52L, LocalDate(2024, 12, 29).isoWeekNumber())
+        assertEquals(1L, LocalDate(2024, 12, 30).isoWeekNumber())
+        assertEquals(1L, LocalDate(2024, 12, 31).isoWeekNumber())
+        assertEquals(53L, LocalDate(2020, 12, 31).isoWeekNumber())
+    }
+
+    @Test
     fun testFormatMinutes() {
         assertEquals(
             1
