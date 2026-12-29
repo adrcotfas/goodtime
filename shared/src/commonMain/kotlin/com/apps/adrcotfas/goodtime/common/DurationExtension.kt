@@ -132,7 +132,7 @@ fun LocalDateTime.minus(datePeriod: DatePeriod): LocalDateTime {
 }
 
 fun LocalDate.isoWeekNumber(): Long {
-    if (firstWeekInYearStart(year + 1) < this) return 1
+    if (firstWeekInYearStart(year + 1) <= this) return 1
     val currentYearStart = firstWeekInYearStart(year)
     val start = if (this < currentYearStart) firstWeekInYearStart(year - 1) else currentYearStart
     val currentCalendarWeek = start.until(this, DateTimeUnit.WEEK) + 1
