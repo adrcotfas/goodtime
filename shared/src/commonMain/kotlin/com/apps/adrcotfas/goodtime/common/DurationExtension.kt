@@ -22,6 +22,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
@@ -34,7 +35,6 @@ import kotlinx.datetime.until
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 fun Duration.formatOverview(): String {
@@ -63,28 +63,24 @@ object Time {
         now.date
     }
 
+    private fun LocalDate.atWorkdayStart(secondOfDay: Int) = atTime(LocalTime.fromSecondOfDay(secondOfDay))
+
     fun startOfTodayAdjusted(
         secondOfDay: Int,
         now: LocalDateTime = currentDateTime(),
-    ): Long {
-        val timeZone = TimeZone.currentSystemDefault()
-        val startOfDay = adjustedDate(now, secondOfDay).atStartOfDayIn(timeZone)
-        return startOfDay.toEpochMilliseconds() + secondOfDay.seconds.inWholeMilliseconds
-    }
+    ): Long = adjustedDate(now, secondOfDay).atWorkdayStart(secondOfDay).toEpochMilliseconds()
 
     fun startOfThisWeekAdjusted(
         startDayOfWeek: DayOfWeek,
         secondOfDay: Int,
         now: LocalDateTime = currentDateTime(),
     ): LocalDateTime {
-        val timeZone = TimeZone.currentSystemDefault()
         var date = adjustedDate(now, secondOfDay)
         while (date.dayOfWeek != startDayOfWeek) {
             date = date.minus(1, DateTimeUnit.DAY)
         }
 
-        val startOfWeekInstant = date.atStartOfDayIn(timeZone).plus(secondOfDay.seconds)
-        return startOfWeekInstant.toLocalDateTime(timeZone)
+        return date.atWorkdayStart(secondOfDay)
     }
 
     fun startOfThisMonth(
@@ -93,8 +89,7 @@ object Time {
     ): LocalDateTime {
         val adjusted = adjustedDate(now, secondOfDay)
         val date = LocalDate(adjusted.year, adjusted.month, 1)
-        val startOfMonthInstant = date.atStartOfDayIn(TimeZone.currentSystemDefault()).plus(secondOfDay.seconds)
-        return startOfMonthInstant.toLocalDateTime(TimeZone.currentSystemDefault())
+        return date.atWorkdayStart(secondOfDay)
     }
 
     fun currentDateTime(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
