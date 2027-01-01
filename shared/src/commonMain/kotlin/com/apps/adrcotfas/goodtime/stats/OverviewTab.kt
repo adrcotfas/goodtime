@@ -28,7 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apps.adrcotfas.goodtime.bl.TimeUtils.getLocalizedMonthNamesForStats
-import com.apps.adrcotfas.goodtime.common.isoWeekNumber
+import com.apps.adrcotfas.goodtime.common.weekNumber
 import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.data.settings.StatisticsSettings
@@ -68,7 +68,7 @@ fun OverviewTab(
                 OverviewDurationType.THIS_WEEK to
                     stringResource(
                         Res.string.stats_week,
-                        today.isoWeekNumber(),
+                        today.weekNumber(firstDayOfWeek),
                     ),
                 OverviewDurationType.THIS_MONTH to monthNames[today.month.ordinal],
                 OverviewDurationType.TOTAL to stringResource(Res.string.stats_total),

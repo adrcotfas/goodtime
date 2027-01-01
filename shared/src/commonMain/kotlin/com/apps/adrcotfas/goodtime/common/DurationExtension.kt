@@ -134,6 +134,9 @@ fun LocalDate.isoWeekNumber(): Long {
     return currentCalendarWeek
 }
 
+/** The ISO week number covering most of the week that starts on [startDayOfWeek]. */
+fun LocalDate.weekNumber(startDayOfWeek: DayOfWeek): Long = firstDayOfWeekInThisWeek(startDayOfWeek).plus(DatePeriod(days = 3)).isoWeekNumber()
+
 fun LocalDate.at(firstDayOfWeek: DayOfWeek): LocalDate {
     var date = this
     while (date.dayOfWeek != firstDayOfWeek) {
