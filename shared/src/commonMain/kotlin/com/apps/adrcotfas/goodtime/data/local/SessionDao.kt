@@ -90,7 +90,7 @@ interface SessionDao {
     @Query("SELECT * FROM localSession ORDER BY timestamp DESC")
     fun selectAll(): Flow<List<LocalSession>>
 
-    @Query("SELECT * FROM localSession WHERE timestamp > :timestamp ORDER BY timestamp DESC")
+    @Query("SELECT * FROM localSession WHERE timestamp >= :timestamp ORDER BY timestamp DESC")
     fun selectAfter(timestamp: Long): Flow<List<LocalSession>>
 
     @Query("SELECT * FROM localSession WHERE id = :id")

@@ -20,7 +20,7 @@ package com.apps.adrcotfas.goodtime.main.finishedsession
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.apps.adrcotfas.goodtime.bl.TimeProvider
-import com.apps.adrcotfas.goodtime.common.Time
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.settings.SettingsRepository
 import com.apps.adrcotfas.goodtime.data.settings.select
@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
 import org.jetbrains.compose.resources.getString
 
 data class FinishedSessionUiState(
@@ -70,6 +71,13 @@ data class FinishedSessionStrings(
     val mainConsiderIdleTimeAsExtraFocus: String = "",
     val statsAddNotes: String = "",
     val statsToday: String = "",
+)
+
+private data class FinishedSessionSettings(
+    val workdayStart: Int,
+    val firstDayOfWeek: Int,
+    val isPro: Boolean,
+    val isFullscreen: Boolean,
 )
 
 class FinishedSessionViewModel(
@@ -121,19 +129,16 @@ class FinishedSessionViewModel(
     private fun loadHistoryState() {
         viewModelScope.launch {
             settingsRepo
-                .select { Triple(it.workdayStart, it.isPro, it.uiSettings.fullscreenMode) }
-                .flatMapLatest { (workdayStart, isPro, isFullscreen) ->
+                .select { FinishedSessionSettings(it.workdayStart, it.firstDayOfWeek, it.isPro, it.uiSettings.fullscreenMode) }
+                .flatMapLatest { settings ->
                     finishedSessionUiState.update {
                         it.copy(
-                            isPro = isPro,
-                            isFullscreen = isFullscreen,
+                            isPro = settings.isPro,
+                            isFullscreen = settings.isFullscreen,
                         )
                     }
                     localDataRepo.selectSessionsAfter(
-                        Time.startOfTodayAdjusted(
-                            secondOfDay = workdayStart,
-                            now = Time.toLocalDateTime(timeProvider.now()),
-                        ),
+                        WorkdayCalendar(settings.workdayStart, DayOfWeek(settings.firstDayOfWeek), timeProvider.now()).startOfToday,
                     )
                 }.collect { sessions ->
                     val (todayWorkSessions, todayBreakSessions) =

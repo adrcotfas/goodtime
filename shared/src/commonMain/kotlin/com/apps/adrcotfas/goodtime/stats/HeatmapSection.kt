@@ -60,6 +60,7 @@ import goodtime_productivity.shared.generated.resources.Res
 import goodtime_productivity.shared.generated.resources.stats_heatmap
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -71,10 +72,10 @@ import org.jetbrains.compose.resources.stringResource
 fun HeatmapSection(
     firstDayOfWeek: DayOfWeek,
     data: HeatmapData,
+    endLocalDate: LocalDate,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val density = LocalDensity.current
-    val endLocalDate = remember(data) { Time.currentDateTime().date }
     val startLocalDate = remember(endLocalDate) { endLocalDate.minus(DatePeriod(days = 363)) }
 
     val startAtStartOfWeek = remember(startLocalDate, firstDayOfWeek) { startLocalDate.firstDayOfWeekInThisWeek(firstDayOfWeek) }
@@ -251,5 +252,6 @@ fun HeatmapSectionPreview() {
     HeatmapSection(
         firstDayOfWeek = DayOfWeek.MONDAY,
         data = emptyMap(),
+        endLocalDate = Time.currentDateTime().date,
     )
 }

@@ -34,7 +34,6 @@ import kotlinx.datetime.until
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 fun Duration.formatOverview(): String {
@@ -53,50 +52,6 @@ fun Duration.formatOverview(): String {
 }
 
 object Time {
-    /** The day [now] belongs to: before the workday start it's still the previous day. */
-    private fun adjustedDate(
-        now: LocalDateTime,
-        secondOfDay: Int,
-    ): LocalDate = if (now.time.toSecondOfDay() < secondOfDay) {
-        now.date.minus(DatePeriod(days = 1))
-    } else {
-        now.date
-    }
-
-    fun startOfTodayAdjusted(
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): Long {
-        val timeZone = TimeZone.currentSystemDefault()
-        val startOfDay = adjustedDate(now, secondOfDay).atStartOfDayIn(timeZone)
-        return startOfDay.toEpochMilliseconds() + secondOfDay.seconds.inWholeMilliseconds
-    }
-
-    fun startOfThisWeekAdjusted(
-        startDayOfWeek: DayOfWeek,
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): LocalDateTime {
-        val timeZone = TimeZone.currentSystemDefault()
-        var date = adjustedDate(now, secondOfDay)
-        while (date.dayOfWeek != startDayOfWeek) {
-            date = date.minus(1, DateTimeUnit.DAY)
-        }
-
-        val startOfWeekInstant = date.atStartOfDayIn(timeZone).plus(secondOfDay.seconds)
-        return startOfWeekInstant.toLocalDateTime(timeZone)
-    }
-
-    fun startOfThisMonth(
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): LocalDateTime {
-        val adjusted = adjustedDate(now, secondOfDay)
-        val date = LocalDate(adjusted.year, adjusted.month, 1)
-        val startOfMonthInstant = date.atStartOfDayIn(TimeZone.currentSystemDefault()).plus(secondOfDay.seconds)
-        return startOfMonthInstant.toLocalDateTime(TimeZone.currentSystemDefault())
-    }
-
     fun currentDateTime(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
     fun toLocalDateTime(epochMillis: Long): LocalDateTime {
@@ -132,12 +87,15 @@ fun LocalDateTime.minus(datePeriod: DatePeriod): LocalDateTime {
 }
 
 fun LocalDate.isoWeekNumber(): Long {
-    if (firstWeekInYearStart(year + 1) < this) return 1
+    if (firstWeekInYearStart(year + 1) <= this) return 1
     val currentYearStart = firstWeekInYearStart(year)
     val start = if (this < currentYearStart) firstWeekInYearStart(year - 1) else currentYearStart
     val currentCalendarWeek = start.until(this, DateTimeUnit.WEEK) + 1
     return currentCalendarWeek
 }
+
+/** The ISO week number covering most of the week that starts on [startDayOfWeek]. */
+fun LocalDate.weekNumber(startDayOfWeek: DayOfWeek): Long = firstDayOfWeekInThisWeek(startDayOfWeek).plus(DatePeriod(days = 3)).isoWeekNumber()
 
 fun LocalDate.at(firstDayOfWeek: DayOfWeek): LocalDate {
     var date = this

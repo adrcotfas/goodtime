@@ -17,12 +17,16 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
+import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Clock
@@ -136,15 +140,43 @@ class HistoryChartDataTest {
             computeHistoryChartData(
                 sessions = sessions,
                 labels = listOf("a", "b"),
-                workDayStart = 0,
-                firstDayOfWeek = DayOfWeek.MONDAY,
+                calendar = WorkdayCalendar(0, DayOfWeek.MONDAY, now),
                 type = HistoryIntervalType.DAYS,
                 overviewType = OverviewType.TIME,
-                aggregate = false,
+                isLineChart = false,
             )
         assertEquals(HistoryChartData.NUM_DAYS + 1, data.x.size)
         assertEquals(listOf(7L, 10L), data.y.getValue("a").takeLast(2))
         assertEquals(listOf(0L, 5L), data.y.getValue("b").takeLast(2))
         assertEquals(17L, data.y.getValue("a").sum())
+    }
+
+    @Test
+    fun everyIntervalEndsWithTheOneContainingToday() {
+        // a Wednesday
+        val now = LocalDateTime(2026, 8, 19, 12, 0).toEpochMilliseconds()
+        val expected =
+            mapOf(
+                HistoryIntervalType.DAYS to (LocalDate(2025, 8, 19) to LocalDate(2026, 8, 19)),
+                HistoryIntervalType.WEEKS to (LocalDate(2024, 8, 11) to LocalDate(2026, 8, 16)),
+                HistoryIntervalType.MONTHS to (LocalDate(2024, 8, 1) to LocalDate(2026, 8, 1)),
+                HistoryIntervalType.QUARTERS to (LocalDate(2021, 7, 1) to LocalDate(2026, 7, 1)),
+                HistoryIntervalType.YEARS to (LocalDate(2016, 1, 1) to LocalDate(2026, 1, 1)),
+            )
+        HistoryIntervalType.entries.forEach { type ->
+            val data =
+                computeHistoryChartData(
+                    sessions = listOf(Session.create(timestamp = now, duration = 10, interruptions = 0, label = "a", isWork = true)),
+                    labels = listOf("a"),
+                    calendar = WorkdayCalendar(0, DayOfWeek.SUNDAY, now),
+                    type = type,
+                    overviewType = OverviewType.SESSIONS,
+                    isLineChart = true,
+                )
+            val (first, last) = expected.getValue(type)
+            assertEquals(first.toEpochMilliseconds(), data.x.first(), "$type")
+            assertEquals(last.toEpochMilliseconds(), data.x.last(), "$type")
+            assertEquals(1L, data.y.getValue(Label.DEFAULT_LABEL_NAME).last(), "$type")
+        }
     }
 }

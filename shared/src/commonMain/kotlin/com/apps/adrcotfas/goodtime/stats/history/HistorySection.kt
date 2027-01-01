@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +39,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.apps.adrcotfas.goodtime.bl.LabelData
 import com.apps.adrcotfas.goodtime.bl.TimeUtils.getLocalizedDayNamesForStats
 import com.apps.adrcotfas.goodtime.bl.TimeUtils.getLocalizedMonthNamesForStats
 import com.apps.adrcotfas.goodtime.common.formatOverview
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
-import com.apps.adrcotfas.goodtime.stats.StatisticsHistoryViewModel
+import com.apps.adrcotfas.goodtime.stats.HistoryChartData
 import com.apps.adrcotfas.goodtime.ui.DropdownMenuBox
 import com.apps.adrcotfas.goodtime.ui.getLabelColor
 import com.patrykandpatrick.vico.compose.cartesian.AutoScrollCondition
@@ -77,7 +78,6 @@ import goodtime_productivity.shared.generated.resources.labels_others
 import goodtime_productivity.shared.generated.resources.stats_history_interval_type_options
 import goodtime_productivity.shared.generated.resources.stats_history_title
 import goodtime_productivity.shared.generated.resources.stats_total
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Month
@@ -86,19 +86,24 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.minutes
 
 @Composable
-fun HistorySection(viewModel: StatisticsHistoryViewModel) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    if (uiState.data.x.isEmpty() || uiState.data.y.isEmpty()) return
+fun HistorySection(
+    data: HistoryChartData,
+    overviewType: OverviewType,
+    firstDayOfWeek: DayOfWeek,
+    labels: List<LabelData>,
+    onChangeType: (HistoryIntervalType) -> Unit,
+) {
+    if (data.x.isEmpty() || data.y.isEmpty()) return
 
-    val type = uiState.type
-    val isTimeOverviewType = uiState.overviewType == OverviewType.TIME
-
-    val isLineChart = uiState.isLineChart
+    val isTimeOverviewType = overviewType == OverviewType.TIME
+    val isLineChart = data.isLineChart
+    val currentData by rememberUpdatedState(data)
+    val currentFirstDayOfWeek by rememberUpdatedState(firstDayOfWeek)
 
     val primaryColor = MaterialTheme.colorScheme.primary
 
     val colors =
-        uiState.selectedLabels
+        labels
             .map {
                 MaterialTheme.getLabelColor(it.colorIndex)
             }.plus(MaterialTheme.getLabelColor(Label.OTHERS_LABEL_COLOR_INDEX))
@@ -117,12 +122,11 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
         }
 
     LaunchedEffect(modelProducer) {
-        snapshotFlow { uiState }
-            .filter { it.data.x.isNotEmpty() && it.data.y.isNotEmpty() }
-            .distinctUntilChangedBy { it.data }
-            .collect { state ->
-                val x = state.data.x
-                val y = state.data.y
+        snapshotFlow { currentData }
+            .filter { it.isLineChart == isLineChart }
+            .collect { chartData ->
+                val x = chartData.x
+                val y = chartData.y
                 if (isLineChart) {
                     modelProducer.runTransaction {
                         lineModel {
@@ -130,8 +134,8 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
                             extras { it[timestampsKey] = x }
                             extras { it[labelsKey] = y.keys }
                             extras { it[extraBottomAxisStrings] = bottomAxisStrings }
-                            extras { it[extraViewType] = state.type }
-                            extras { it[extraFirstDayOfWeek] = state.firstDayOfWeek }
+                            extras { it[extraViewType] = chartData.type }
+                            extras { it[extraFirstDayOfWeek] = currentFirstDayOfWeek }
                         }
                     }
                 } else {
@@ -140,8 +144,8 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
                         extras { it[timestampsKey] = x }
                         extras { it[labelsKey] = y.keys }
                         extras { it[extraBottomAxisStrings] = bottomAxisStrings }
-                        extras { it[extraViewType] = state.type }
-                        extras { it[extraFirstDayOfWeek] = state.firstDayOfWeek }
+                        extras { it[extraViewType] = chartData.type }
+                        extras { it[extraFirstDayOfWeek] = currentFirstDayOfWeek }
                     }
                 }
             }
@@ -173,11 +177,11 @@ fun HistorySection(viewModel: StatisticsHistoryViewModel) {
 
             DropdownMenuBox(
                 textStyle = MaterialTheme.typography.bodySmall,
-                value = stringArrayResource(Res.array.stats_history_interval_type_options)[type.ordinal],
+                value = stringArrayResource(Res.array.stats_history_interval_type_options)[data.type.ordinal],
                 options = stringArrayResource(Res.array.stats_history_interval_type_options).toList(),
                 onDismissRequest = {},
                 onDropdownMenuItemSelected = {
-                    viewModel.setType(HistoryIntervalType.entries[it])
+                    onChangeType(HistoryIntervalType.entries[it])
                 },
             )
         }

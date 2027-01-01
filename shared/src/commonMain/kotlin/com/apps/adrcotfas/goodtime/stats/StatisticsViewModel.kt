@@ -26,28 +26,33 @@ import androidx.paging.map
 import com.apps.adrcotfas.goodtime.bl.LabelData
 import com.apps.adrcotfas.goodtime.bl.TimeProvider
 import com.apps.adrcotfas.goodtime.common.TimeFormatProvider
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.model.SessionSelection
 import com.apps.adrcotfas.goodtime.data.model.getLabelData
 import com.apps.adrcotfas.goodtime.data.model.toExternal
+import com.apps.adrcotfas.goodtime.data.settings.HistoryChartSettings
+import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.data.settings.SettingsRepository
 import com.apps.adrcotfas.goodtime.data.settings.StatisticsSettings
 import com.apps.adrcotfas.goodtime.data.settings.select
+import com.apps.adrcotfas.goodtime.data.settings.updateHistoryChartSettings
 import com.apps.adrcotfas.goodtime.data.settings.updateStatisticsSettings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,11 +77,30 @@ data class StatisticsUiState(
     val workDayStart: Int = 0,
     val statisticsSettings: StatisticsSettings = StatisticsSettings(),
     val statisticsData: StatisticsData = StatisticsData(),
+    val historyChartSettings: HistoryChartSettings = HistoryChartSettings(),
+    val historyChartData: HistoryChartData = HistoryChartData(),
+    // The labels that statisticsData and historyChartData were computed for
+    val chartLabels: List<LabelData> = emptyList(),
     val is24HourFormat: Boolean = true,
 ) {
     val showSelectionUi: Boolean
         get() = !selection.isEmpty
 }
+
+private data class StatisticsScreenSettings(
+    val isPro: Boolean,
+    val workdayStart: Int,
+    val firstDayOfWeek: Int,
+    val statisticsSettings: StatisticsSettings,
+    val historyChartSettings: HistoryChartSettings,
+)
+
+private data class StatisticsInput(
+    val workdayStart: Int,
+    val firstDayOfWeek: DayOfWeek,
+    val overviewType: OverviewType,
+    val historyChartSettings: HistoryChartSettings,
+)
 
 class StatisticsViewModel(
     private val localDataRepo: LocalDataRepository,
@@ -114,21 +138,30 @@ class StatisticsViewModel(
 
     private fun loadData() {
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            _uiState.update {
-                it.copy(
-                    isPro = settings.isPro,
-                    workDayStart = settings.workdayStart,
-                    firstDayOfWeek = DayOfWeek(settings.firstDayOfWeek),
-                    is24HourFormat = timeFormatProvider.is24HourFormat(),
-                )
-            }
-
             settingsRepository
-                .select { it.statisticsSettings }
-                .flatMapLatest { statisticsSettings ->
-                    _uiState.update { it.copy(statisticsSettings = statisticsSettings) }
-                    if (statisticsSettings.showArchived) {
+                .select {
+                    StatisticsScreenSettings(
+                        isPro = it.isPro,
+                        workdayStart = it.workdayStart,
+                        firstDayOfWeek = it.firstDayOfWeek,
+                        statisticsSettings = it.statisticsSettings,
+                        historyChartSettings = it.historyChartSettings,
+                    )
+                }.onEach { settings ->
+                    _uiState.update {
+                        it.copy(
+                            isPro = settings.isPro,
+                            workDayStart = settings.workdayStart,
+                            firstDayOfWeek = DayOfWeek(settings.firstDayOfWeek),
+                            is24HourFormat = timeFormatProvider.is24HourFormat(),
+                            statisticsSettings = settings.statisticsSettings,
+                            historyChartSettings = settings.historyChartSettings,
+                        )
+                    }
+                }.map { it.statisticsSettings.showArchived }
+                .distinctUntilChanged()
+                .flatMapLatest { showArchived ->
+                    if (showArchived) {
                         localDataRepo.selectAllLabels()
                     } else {
                         localDataRepo.selectLabelsByArchived(isArchived = false)
@@ -138,7 +171,7 @@ class StatisticsViewModel(
                         it.copy(
                             labels = labels.map { label -> label.getLabelData() },
                             unarchivedLabelNames = labels.filterNot { label -> label.isArchived }.map { label -> label.name }.toSet(),
-                            selectedLabels = labels.map { label -> label.name },
+                            selectedLabels = it.updatedSelection(labels.map { label -> label.name }),
                         )
                     }
                 }
@@ -147,24 +180,53 @@ class StatisticsViewModel(
         viewModelScope.launch {
             uiState
                 .filter { it.labels.isNotEmpty() }
-                .map { it.selectedLabels }
+                .map { it.labels.filter { label -> label.name in it.selectedLabels } }
                 .distinctUntilChanged()
-                .flatMapLatest { selectedLabels ->
-                    localDataRepo
-                        .selectSessionsByLabels(selectedLabels)
-                        .map { sessions ->
-                            withContext(defaultDispatcher) {
-                                computeStatisticsData(
+                .flatMapLatest { chartLabels ->
+                    val labels = chartLabels.map { it.name }
+                    combine(localDataRepo.selectSessionsByLabels(labels), statisticsInput()) { sessions, input ->
+                        withContext(defaultDispatcher) {
+                            val calendar = WorkdayCalendar(input.workdayStart, input.firstDayOfWeek, timeProvider.now())
+                            val historyChartData =
+                                computeHistoryChartData(
                                     sessions = sessions,
-                                    firstDayOfWeek = uiState.value.firstDayOfWeek,
-                                    secondOfDay = uiState.value.workDayStart,
+                                    labels = labels,
+                                    calendar = calendar,
+                                    type = input.historyChartSettings.intervalType,
+                                    overviewType = input.overviewType,
+                                    isLineChart = input.historyChartSettings.isLineChart,
                                 )
-                            }
+                            Triple(computeStatisticsData(sessions, calendar), historyChartData, chartLabels)
                         }
-                }.collect { data ->
-                    _uiState.update { it.copy(statisticsData = data, isLoading = false) }
+                    }
+                }.collect { (statisticsData, historyChartData, chartLabels) ->
+                    _uiState.update {
+                        it.copy(
+                            statisticsData = statisticsData,
+                            historyChartData = historyChartData,
+                            chartLabels = chartLabels,
+                            isLoading = false,
+                        )
+                    }
                 }
         }
+    }
+
+    private fun statisticsInput(): Flow<StatisticsInput> = uiState
+        .map {
+            StatisticsInput(
+                workdayStart = it.workDayStart,
+                firstDayOfWeek = it.firstDayOfWeek,
+                overviewType = it.statisticsSettings.overviewType,
+                historyChartSettings = it.historyChartSettings,
+            )
+        }.distinctUntilChanged()
+
+    /** Keeps the user's selection and selects labels that were not available before. */
+    private fun StatisticsUiState.updatedSelection(available: List<String>): List<String> {
+        val known = labels.map { it.name }
+        val updated = available.filter { it in selectedLabels || it !in known }
+        return if (updated.isEmpty() && selectedLabels.isNotEmpty()) available else updated
     }
 
     fun setSelectedLabels(selectedLabels: List<String>) {
@@ -270,6 +332,18 @@ class StatisticsViewModel(
     fun setPieChartViewType(type: OverviewDurationType) {
         viewModelScope.launch {
             settingsRepository.updateStatisticsSettings { it.copy(pieChartViewType = type) }
+        }
+    }
+
+    fun setHistoryInterval(type: HistoryIntervalType) {
+        viewModelScope.launch {
+            settingsRepository.updateHistoryChartSettings { it.copy(intervalType = type) }
+        }
+    }
+
+    fun setIsLineChart(isLineChart: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateHistoryChartSettings { it.copy(isLineChart = isLineChart) }
         }
     }
 

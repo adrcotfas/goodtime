@@ -38,7 +38,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,11 +71,9 @@ import goodtime_productivity.shared.generated.resources.stats_overview
 import goodtime_productivity.shared.generated.resources.stats_timeline
 import goodtime_productivity.shared.generated.resources.unlock_premium
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -93,11 +90,8 @@ private enum class TabType {
 fun StatisticsScreen(
     onNavigateBack: () -> Unit,
     viewModel: StatisticsViewModel = koinViewModel(),
-    historyViewModel: StatisticsHistoryViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val historyUiState by historyViewModel.uiState.collectAsStateWithLifecycle()
-    val isLoadingHistoryChartData = historyUiState.isLoading
     val sessionsPagingItems = viewModel.pagedSessions.collectAsLazyPagingItems()
     val historyListState = rememberLazyListState()
 
@@ -108,12 +102,6 @@ fun StatisticsScreen(
     var showDeleteConfirmationDialog by rememberSaveable { mutableStateOf(false) }
     var showEditBulkLabelDialog by rememberSaveable { mutableStateOf(false) }
     var showEditLabelConfirmationDialog by rememberSaveable { mutableStateOf(false) }
-
-    val isLoading = uiState.isLoading || isLoadingHistoryChartData
-
-    LaunchedEffect(uiState.labels, uiState.selectedLabels) {
-        historyViewModel.setSelectedLabels(uiState.labels.filter { it.name in uiState.selectedLabels })
-    }
 
     BackHandler(enabled = uiState.showSelectionUi) {
         if (uiState.showSelectionUi) {
@@ -153,7 +141,7 @@ fun StatisticsScreen(
                 stringResource(Res.string.stats_timeline),
             )
 
-        Crossfade(isLoading) { isLoading ->
+        Crossfade(uiState.isLoading) { isLoading ->
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
@@ -195,7 +183,9 @@ fun StatisticsScreen(
                                 onChangePieChartOverviewType = {
                                     viewModel.setPieChartViewType(it)
                                 },
-                                historyChartViewModel = historyViewModel,
+                                historyChartData = uiState.historyChartData,
+                                chartLabels = uiState.chartLabels,
+                                onChangeHistoryInterval = viewModel::setHistoryInterval,
                             )
 
                         TabType.Timeline -> {
@@ -297,21 +287,7 @@ fun StatisticsScreen(
                     DatePickerDialog(
                         onDismiss = { showDatePicker = false },
                         onConfirm = {
-                            val selectedUtcDate =
-                                Instant
-                                    .fromEpochMilliseconds(it)
-                                    .toLocalDateTime(TimeZone.UTC)
-                                    .date
-                            val newDateTime = LocalDateTime(selectedUtcDate, dateTime.time)
-                            val newTimestamp =
-                                newDateTime
-                                    .toInstant(timeZone)
-                                    .toEpochMilliseconds()
-                            viewModel.updateSessionToEdit(
-                                uiState.newSession.copy(
-                                    timestamp = newTimestamp,
-                                ),
-                            )
+                            viewModel.updateSessionToEdit(uiState.newSession.withUtcDate(it))
                             showDatePicker = false
                         },
                         datePickerState = datePickerState,
@@ -332,18 +308,7 @@ fun StatisticsScreen(
                     TimePicker(
                         onDismiss = { showTimePicker = false },
                         onConfirm = {
-                            val newTime = it.toLocalTime()
-                            val newDateTime = LocalDateTime(dateTime.date, newTime)
-                            val newTimestamp =
-                                newDateTime
-                                    .toInstant(timeZone)
-                                    .toEpochMilliseconds()
-
-                            viewModel.updateSessionToEdit(
-                                uiState.newSession.copy(
-                                    timestamp = newTimestamp,
-                                ),
-                            )
+                            viewModel.updateSessionToEdit(uiState.newSession.withTime(it.toLocalTime()))
                             showTimePicker = false
                         },
                         timePickerState = timePickerState,
@@ -379,9 +344,9 @@ fun StatisticsScreen(
                             viewModel.setSelectedLabels(it)
                             showSelectVisibleLabelsDialog = false
                         },
-                        isLineChart = historyUiState.isLineChart,
+                        isLineChart = uiState.historyChartSettings.isLineChart,
                         onSetLineChart = {
-                            historyViewModel.setIsLineChart(it)
+                            viewModel.setIsLineChart(it)
                         },
                     )
                 }
