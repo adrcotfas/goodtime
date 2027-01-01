@@ -19,7 +19,6 @@ package com.apps.adrcotfas.goodtime.stats
 
 import com.apps.adrcotfas.goodtime.common.Time
 import com.apps.adrcotfas.goodtime.common.Time.toLocalDateTime
-import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Session
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
@@ -27,6 +26,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.milliseconds
@@ -69,11 +69,11 @@ fun computeStatisticsData(
     secondOfDay: Int,
     now: LocalDateTime = Time.currentDateTime(),
 ): StatisticsData {
-    val today = Time.startOfTodayAdjusted(secondOfDay, now)
-    val startOfThisWeekDate = Time.startOfThisWeekAdjusted(firstDayOfWeek, secondOfDay, now)
-    val startOfThisWeek = startOfThisWeekDate.toEpochMilliseconds()
-    val startOfThisMonthDate = Time.startOfThisMonth(secondOfDay, now)
-    val startOfThisMonth = startOfThisMonthDate.toEpochMilliseconds()
+    val startOfToday = Time.startOfTodayAdjusted(secondOfDay, now)
+    val today = Time.adjustedDate(now, secondOfDay)
+    val startOfThisWeek = Time.startOfThisWeekAdjusted(firstDayOfWeek, secondOfDay, now).date
+    val thisWeek = startOfThisWeek..startOfThisWeek.plus(DatePeriod(days = 6))
+    val oneYearAgo = today.minus(DatePeriod(years = 1))
 
     val workTodayPerLabel = mutableMapOf<String, Long>()
     var workSessionsToday = 0L
@@ -95,9 +95,6 @@ fun computeStatisticsData(
     var workTotal = 0L
     var breakTotal = 0L
 
-    val todayLocalDate = Time.adjustedDate(now, secondOfDay)
-    val oneYearAgoLocalDate = todayLocalDate.minus(DatePeriod(years = 1))
-
     val heatmapData = mutableMapOf<LocalDate, Float>()
     var maxHeatMapValue = 1f
 
@@ -108,16 +105,18 @@ fun computeStatisticsData(
             }
         }
 
-    val oneYearAgoMillis = oneYearAgoLocalDate.toEpochMilliseconds()
-
     sessions.forEach { session ->
+        val date = Time.adjustedDate(toLocalDateTime(session.timestamp), secondOfDay)
+        val isToday = date == today
+        val isThisWeek = date in thisWeek
+        val isThisMonth = date.year == today.year && date.month == today.month
+
         if (session.isWork) {
-            if (session.timestamp >= oneYearAgoMillis) {
-                val date = Time.adjustedDate(toLocalDateTime(session.timestamp), secondOfDay)
+            if (date in oneYearAgo..today) {
                 heatmapData[date] = (heatmapData[date] ?: 0f) + session.duration
                 maxHeatMapValue = maxOf(maxHeatMapValue, heatmapData[date] ?: 0f)
 
-                val weight = calculateSessionWeight(session.timestamp, today)
+                val weight = calculateSessionWeight(session.timestamp, startOfToday)
 
                 val currentSplitByHour = splitSessionByHour(toLocalDateTime(session.timestamp), session.duration)
                 currentSplitByHour.forEach { (hour, value) ->
@@ -126,19 +125,19 @@ fun computeStatisticsData(
                 }
             }
 
-            if (session.timestamp >= today) {
+            if (isToday) {
                 workToday += session.duration
                 workTodayPerLabel[session.label] =
                     (workTodayPerLabel[session.label] ?: 0L) + session.duration
                 workSessionsToday++
             }
-            if (session.timestamp >= startOfThisWeek) {
+            if (isThisWeek) {
                 workThisWeek += session.duration
                 workThisWeekPerLabel[session.label] =
                     (workThisWeekPerLabel[session.label] ?: 0L) + session.duration
                 workSessionsThisWeek++
             }
-            if (session.timestamp >= startOfThisMonth) {
+            if (isThisMonth) {
                 workThisMonth += session.duration
                 workThisMonthPerLabel[session.label] =
                     (workThisMonthPerLabel[session.label] ?: 0L) + session.duration
@@ -149,13 +148,13 @@ fun computeStatisticsData(
                 (workTotalPerLabel[session.label] ?: 0L) + session.duration
             workSessionsTotal++
         } else {
-            if (session.timestamp >= today) {
+            if (isToday) {
                 breakToday += session.duration
             }
-            if (session.timestamp >= startOfThisWeek) {
+            if (isThisWeek) {
                 breakThisWeek += session.duration
             }
-            if (session.timestamp >= startOfThisMonth) {
+            if (isThisMonth) {
                 breakThisMonth += session.duration
             }
             breakTotal += session.duration
@@ -193,7 +192,7 @@ fun computeStatisticsData(
         )
 
     return StatisticsData(
-        today = todayLocalDate,
+        today = today,
         overviewData = overviewData,
         heatmapData = heatmapData,
         productiveHoursOfTheDay = productiveHoursOfTheDay,

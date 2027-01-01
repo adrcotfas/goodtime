@@ -68,6 +68,20 @@ class WorkdayBucketsTest {
         assertEquals(LocalDate(2024, 7, 1), todayAt(LocalDateTime(2024, 7, 1, 5, 0)))
     }
 
+    @Test
+    fun `a session in the next workday is not part of today`() {
+        val now = LocalDateTime(2024, 7, 1, 2, 0)
+        val session = LocalDateTime(2024, 7, 1, 10, 0)
+        val data = computeStatisticsData(listOf(workSession(session)), DayOfWeek.MONDAY, fiveAm, now)
+
+        assertEquals(0L, data.overviewData.workToday)
+        assertEquals(0L, data.overviewData.workThisWeek)
+        assertEquals(0L, data.overviewData.workThisMonth)
+        assertEquals(25L, data.overviewData.workTotal)
+        assertEquals(emptySet(), data.heatmapData.keys)
+        assertEquals(0L, history(session, now, HistoryIntervalType.DAYS).y.getValue("a").sum())
+    }
+
     private fun assertBucket(
         session: LocalDateTime,
         now: LocalDateTime,

@@ -138,7 +138,7 @@ class StatisticsViewModel(
                         it.copy(
                             labels = labels.map { label -> label.getLabelData() },
                             unarchivedLabelNames = labels.filterNot { label -> label.isArchived }.map { label -> label.name }.toSet(),
-                            selectedLabels = labels.map { label -> label.name },
+                            selectedLabels = it.updatedSelection(labels.map { label -> label.name }),
                         )
                     }
                 }
@@ -165,6 +165,13 @@ class StatisticsViewModel(
                     _uiState.update { it.copy(statisticsData = data, isLoading = false) }
                 }
         }
+    }
+
+    /** Keeps the user's selection and selects labels that were not available before. */
+    private fun StatisticsUiState.updatedSelection(available: List<String>): List<String> {
+        val known = labels.map { it.name }
+        val updated = available.filter { it in selectedLabels || it !in known }
+        return if (updated.isEmpty() && selectedLabels.isNotEmpty()) available else updated
     }
 
     fun setSelectedLabels(selectedLabels: List<String>) {

@@ -24,6 +24,8 @@ import com.apps.adrcotfas.goodtime.data.local.LocalDataRepositoryImpl
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.model.toLocal
+import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
+import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.data.settings.SettingsRepository
 import com.apps.adrcotfas.goodtime.fakes.FakeLabelDao
 import com.apps.adrcotfas.goodtime.fakes.FakeSessionDao
@@ -196,6 +198,36 @@ class StatsViewModelTest {
             listOf(10L, 11L),
             localDataRepository.selectAllSessions().first().map { it.id }.sorted(),
         )
+    }
+
+    @Test
+    fun `Changing a statistics setting keeps the selected labels`() = runTest {
+        viewModel.setSelectedLabels(listOf("A"))
+        viewModel.setOverviewType(OverviewType.SESSIONS)
+        viewModel.setPieChartViewType(OverviewDurationType.TODAY)
+        viewModel.setShowBreaks(true)
+        advanceUntilIdle()
+        assertEquals(OverviewType.SESSIONS, viewModel.uiState.value.statisticsSettings.overviewType)
+        assertEquals(listOf("A"), viewModel.uiState.value.selectedLabels)
+    }
+
+    @Test
+    fun `A new label is selected without reselecting the others`() = runTest {
+        viewModel.setSelectedLabels(listOf("A"))
+        fakeLabelDao.insert(Label.defaultLabel().copy(name = "D").toLocal())
+        advanceUntilIdle()
+        assertEquals(listOf("A", "D"), viewModel.uiState.value.selectedLabels)
+    }
+
+    @Test
+    fun `Hiding archived labels when only those are selected falls back to all labels`() = runTest {
+        fakeLabelDao.insert(Label.defaultLabel().copy(name = "D", isArchived = true).toLocal())
+        viewModel.setShowArchived(true)
+        advanceUntilIdle()
+        viewModel.setSelectedLabels(listOf("D"))
+        viewModel.setShowArchived(false)
+        advanceUntilIdle()
+        assertEquals(viewModel.uiState.value.labels.map { it.name }, viewModel.uiState.value.selectedLabels)
     }
 
     private suspend fun populateRepo() {
