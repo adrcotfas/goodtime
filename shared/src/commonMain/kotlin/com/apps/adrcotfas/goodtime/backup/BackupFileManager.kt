@@ -186,8 +186,8 @@ class BackupFileManager(
                         "${session.timestamp.formatToIso8601()}," +
                             "${session.duration}," +
                             "${session.interruptions}," +
-                            "$labelName," +
-                            "${session.notes}," +
+                            "${labelName.toCsvField()}," +
+                            "${session.notes.toCsvField()}," +
                             "${!session.isWork}," +
                             "${session.isArchived}\n",
                     )
