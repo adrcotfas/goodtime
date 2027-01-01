@@ -31,20 +31,22 @@ import com.apps.adrcotfas.goodtime.fakes.FakeSettingsRepository
 import com.apps.adrcotfas.goodtime.fakes.FakeTimeFormatProvider
 import com.apps.adrcotfas.goodtime.fakes.FakeTimeProvider
 import com.apps.adrcotfas.goodtime.fakes.FakeTimerProfileDao
-import com.apps.adrcotfas.goodtime.testutil.retryTest
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 
 class StatsViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
     private lateinit var fakeSessionDao: FakeSessionDao
     private lateinit var fakeLabelDao: FakeLabelDao
     private lateinit var fakeTimerProfileDao: FakeTimerProfileDao
@@ -56,158 +58,144 @@ class StatsViewModelTest {
     private lateinit var viewModel: StatisticsViewModel
 
     @BeforeTest
-    fun setup() = runTest {
-        retryTest {
-            fakeSessionDao = FakeSessionDao()
-            fakeLabelDao = FakeLabelDao()
-            timeProvider = FakeTimeProvider()
-            timeFormatProvider = FakeTimeFormatProvider()
-            fakeTimerProfileDao = FakeTimerProfileDao()
-            settingsRepository = FakeSettingsRepository()
-            localDataRepository =
-                LocalDataRepositoryImpl(
-                    fakeSessionDao,
-                    fakeLabelDao,
-                    fakeTimerProfileDao,
-                    settingsRepository,
-                    this,
-                )
-            viewModel =
-                StatisticsViewModel(
-                    localDataRepository,
-                    settingsRepository,
-                    timeProvider,
-                    timeFormatProvider,
-                    StandardTestDispatcher(testScheduler),
-                )
-            populateRepo()
+    fun setup() = runTest(testDispatcher) {
+        Dispatchers.setMain(testDispatcher)
+        fakeSessionDao = FakeSessionDao()
+        fakeLabelDao = FakeLabelDao()
+        timeProvider = FakeTimeProvider()
+        timeFormatProvider = FakeTimeFormatProvider()
+        fakeTimerProfileDao = FakeTimerProfileDao()
+        settingsRepository = FakeSettingsRepository()
+        localDataRepository =
+            LocalDataRepositoryImpl(
+                fakeSessionDao,
+                fakeLabelDao,
+                fakeTimerProfileDao,
+                settingsRepository,
+                this,
+            )
+        viewModel =
+            StatisticsViewModel(
+                localDataRepository,
+                settingsRepository,
+                timeProvider,
+                timeFormatProvider,
+                testDispatcher,
+            )
+        populateRepo()
 
-            viewModel.uiState.test {
-                var state = awaitItem()
-                while (state.labels.isEmpty()) state = awaitItem()
-                cancelAndIgnoreRemainingEvents()
-            }
+        viewModel.uiState.test {
+            var state = awaitItem()
+            while (state.labels.isEmpty()) state = awaitItem()
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
     @AfterTest
-    fun tearDown() = runTest {
-        fakeSessionDao.deleteAll()
-        fakeLabelDao.deleteAll()
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test
     fun `Add and delete the same session`() = runTest {
-        retryTest {
-            var sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.isNotEmpty() }
-            val sessionsSize = sessions.size
-            val originalIds = sessions.map { it.id }.toSet()
-            viewModel.onAddEditSession()
-            viewModel.saveSession()
-            advanceUntilIdle()
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessionsSize + 1 == sessions.size }
+        var sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.isNotEmpty() }
+        val sessionsSize = sessions.size
+        val originalIds = sessions.map { it.id }.toSet()
+        viewModel.onAddEditSession()
+        viewModel.saveSession()
+        advanceUntilIdle()
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessionsSize + 1 == sessions.size }
 
-            val newSessionId = sessions.map { it.id }.single { it !in originalIds }
-            viewModel.toggleSessionIsSelected(newSessionId)
-            viewModel.deleteSelectedSessions()
-            advanceUntilIdle()
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessionsSize == sessions.size }
-        }
+        val newSessionId = sessions.map { it.id }.single { it !in originalIds }
+        viewModel.toggleSessionIsSelected(newSessionId)
+        viewModel.deleteSelectedSessions()
+        advanceUntilIdle()
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessionsSize == sessions.size }
     }
 
     @Test
     fun `Select all sessions and delete`() = runTest {
-        retryTest {
-            var sessions = viewModel.pagedSessions.asSnapshot()
-            val sessionsSize = sessions.size
-            viewModel.selectAllSessions(sessionsSize)
-            viewModel.deleteSelectedSessions()
-            advanceUntilIdle()
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.isEmpty() }
-        }
+        var sessions = viewModel.pagedSessions.asSnapshot()
+        val sessionsSize = sessions.size
+        viewModel.selectAllSessions(sessionsSize)
+        viewModel.deleteSelectedSessions()
+        advanceUntilIdle()
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.isEmpty() }
     }
 
     @Test
     fun `Select all sessions except one and delete`() = runTest {
-        retryTest {
-            var sessions = viewModel.pagedSessions.asSnapshot()
-            val sessionsSize = sessions.size
-            viewModel.selectAllSessions(sessionsSize)
-            viewModel.toggleSessionIsSelected(1)
-            viewModel.deleteSelectedSessions()
-            advanceUntilIdle()
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.first().id == 1L }
-        }
+        var sessions = viewModel.pagedSessions.asSnapshot()
+        val sessionsSize = sessions.size
+        viewModel.selectAllSessions(sessionsSize)
+        viewModel.toggleSessionIsSelected(1)
+        viewModel.deleteSelectedSessions()
+        advanceUntilIdle()
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.first().id == 1L }
     }
 
     @Test
     fun `Select label A and delete all`() = runTest {
-        retryTest {
-            viewModel.setSelectedLabels(listOf("A"))
-            delay(10.milliseconds)
-            val selected = viewModel.uiState.value.selectedLabels
-            assertEquals(selected, listOf("A"))
-            var sessions = viewModel.pagedSessions.asSnapshot()
+        viewModel.setSelectedLabels(listOf("A"))
+        advanceUntilIdle()
+        val selected = viewModel.uiState.value.selectedLabels
+        assertEquals(selected, listOf("A"))
+        var sessions = viewModel.pagedSessions.asSnapshot()
 
-            assertTrue { sessions.size == 3 }
-            viewModel.selectAllSessions(sessions.size)
-            viewModel.deleteSelectedSessions()
-            advanceUntilIdle()
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.isEmpty() }
+        assertTrue { sessions.size == 3 }
+        viewModel.selectAllSessions(sessions.size)
+        viewModel.deleteSelectedSessions()
+        advanceUntilIdle()
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.isEmpty() }
 
-            viewModel.setSelectedLabels(listOf("A", "B", "C"))
-            sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.firstOrNull { it.label == "A" } == null }
-            assertTrue { sessions.size == 6 }
-        }
+        viewModel.setSelectedLabels(listOf("A", "B", "C"))
+        sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.firstOrNull { it.label == "A" } == null }
+        assertTrue { sessions.size == 6 }
     }
 
     @Test
     fun `Bulk edit label`() = runTest {
-        retryTest {
-            viewModel.selectAllSessions(viewModel.pagedSessions.asSnapshot().size)
-            viewModel.setSelectedLabelToBulkEdit("B")
-            viewModel.bulkEditLabel()
-            advanceUntilIdle()
-            val sessions = viewModel.pagedSessions.asSnapshot()
-            assertTrue { sessions.firstOrNull { it.label == "A" } == null }
-            assertTrue { sessions.size == 9 }
-            assertTrue { sessions.firstOrNull { it.label != "B" } == null }
-        }
+        viewModel.selectAllSessions(viewModel.pagedSessions.asSnapshot().size)
+        viewModel.setSelectedLabelToBulkEdit("B")
+        viewModel.bulkEditLabel()
+        advanceUntilIdle()
+        val sessions = viewModel.pagedSessions.asSnapshot()
+        assertTrue { sessions.firstOrNull { it.label == "A" } == null }
+        assertTrue { sessions.size == 9 }
+        assertTrue { sessions.firstOrNull { it.label != "B" } == null }
     }
 
     @Test
     fun `Select all with breaks hidden leaves the hidden breaks alone`() = runTest {
-        retryTest {
-            fakeSessionDao.insert(Session.default().copy(id = 10, label = "A", isWork = false).toLocal())
-            fakeSessionDao.insert(Session.default().copy(id = 11, label = "B", isWork = false).toLocal())
-            val visible = viewModel.pagedSessions.asSnapshot()
-            assertTrue { visible.none { !it.isWork } }
+        fakeSessionDao.insert(Session.default().copy(id = 10, label = "A", isWork = false).toLocal())
+        fakeSessionDao.insert(Session.default().copy(id = 11, label = "B", isWork = false).toLocal())
+        val visible = viewModel.pagedSessions.asSnapshot()
+        assertTrue { visible.none { !it.isWork } }
 
-            viewModel.selectAllSessions(visible.size)
-            viewModel.toggleSessionIsSelected(1)
-            viewModel.setSelectedLabelToBulkEdit("C")
-            viewModel.bulkEditLabel()
-            advanceUntilIdle()
-            assertEquals(
-                listOf("A", "B"),
-                localDataRepository.selectAllSessions().first().filter { !it.isWork }.map { it.label },
-            )
+        viewModel.selectAllSessions(visible.size)
+        viewModel.toggleSessionIsSelected(1)
+        viewModel.setSelectedLabelToBulkEdit("C")
+        viewModel.bulkEditLabel()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("A", "B"),
+            localDataRepository.selectAllSessions().first().filter { !it.isWork }.map { it.label },
+        )
 
-            viewModel.selectAllSessions(visible.size)
-            viewModel.deleteSelectedSessions()
-            advanceUntilIdle()
-            assertEquals(
-                listOf(10L, 11L),
-                localDataRepository.selectAllSessions().first().map { it.id }.sorted(),
-            )
-        }
+        viewModel.selectAllSessions(visible.size)
+        viewModel.deleteSelectedSessions()
+        advanceUntilIdle()
+        assertEquals(
+            listOf(10L, 11L),
+            localDataRepository.selectAllSessions().first().map { it.id }.sorted(),
+        )
     }
 
     private suspend fun populateRepo() {
