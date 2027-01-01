@@ -36,6 +36,8 @@ import kotlinx.datetime.minus
 data class HistoryChartData(
     val x: List<Long> = emptyList(),
     val y: Map<String, List<Long>> = emptyMap(),
+    val type: HistoryIntervalType = HistoryIntervalType.DAYS,
+    val isLineChart: Boolean = true,
 ) {
     companion object {
         const val NUM_DAYS = 365
@@ -52,7 +54,7 @@ fun computeHistoryChartData(
     calendar: WorkdayCalendar,
     type: HistoryIntervalType,
     overviewType: OverviewType,
-    aggregate: Boolean,
+    isLineChart: Boolean,
 ): HistoryChartData {
     // timestamp to (label to duration)
     val intermediateData = mutableMapOf<LocalDate, MutableMap<String, Long>>()
@@ -61,13 +63,13 @@ fun computeHistoryChartData(
     val lastInterval = type.startOf(calendar.today, calendar)
     for (i in type.count downTo 0) {
         intermediateData[type.stepBack(lastInterval, i)] =
-            (if (aggregate) listOf(Label.DEFAULT_LABEL_NAME) else labels).associateWith { 0L }.toMutableMap()
+            (if (isLineChart) listOf(Label.DEFAULT_LABEL_NAME) else labels).associateWith { 0L }.toMutableMap()
     }
 
     sessions.forEach { session ->
         if (session.isWork) {
             val interval = type.startOf(calendar.dateOf(session.timestamp), calendar)
-            val label = if (aggregate) Label.DEFAULT_LABEL_NAME else session.label
+            val label = if (isLineChart) Label.DEFAULT_LABEL_NAME else session.label
             intermediateData[interval]?.let {
                 it[label] = (it[label] ?: 0L) + if (overviewType == OverviewType.TIME) session.duration else 1
             }
@@ -83,7 +85,7 @@ fun computeHistoryChartData(
         }
     }
 
-    return HistoryChartData(x = x, y = y)
+    return HistoryChartData(x = x, y = y, type = type, isLineChart = isLineChart)
 }
 
 private val HistoryIntervalType.count: Int

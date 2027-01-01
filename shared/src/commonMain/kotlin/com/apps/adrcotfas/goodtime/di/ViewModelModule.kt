@@ -26,7 +26,6 @@ import com.apps.adrcotfas.goodtime.settings.SettingsViewModel
 import com.apps.adrcotfas.goodtime.settings.TimerProfileViewModel
 import com.apps.adrcotfas.goodtime.settings.about.AboutViewModel
 import com.apps.adrcotfas.goodtime.settings.about.AcknowledgementsViewModel
-import com.apps.adrcotfas.goodtime.stats.StatisticsHistoryViewModel
 import com.apps.adrcotfas.goodtime.stats.StatisticsViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -44,7 +43,6 @@ val viewModelModule: Module =
         viewModelOf(::AboutViewModel)
         viewModelOf(::AcknowledgementsViewModel)
         viewModel { StatisticsViewModel(get(), get(), get(), get()) }
-        viewModel { StatisticsHistoryViewModel(get(), get(), get()) }
     }
 
 val mainModule: Module =

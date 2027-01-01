@@ -25,6 +25,7 @@ import com.apps.adrcotfas.goodtime.data.local.LocalDataRepositoryImpl
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.model.toLocal
+import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.data.settings.SettingsRepository
@@ -237,13 +238,100 @@ class StatsViewModelTest {
     fun `Overview and history share the workday of the injected clock`() = runTest {
         settingsRepository.update { it.copy(workdayStart = 5 * 3600) }
         timeProvider.wallClock = LocalDateTime(2024, 7, 1, 4, 59).toEpochMilliseconds()
-        val overview = StatisticsViewModel(localDataRepository, settingsRepository, timeProvider, timeFormatProvider, testDispatcher)
-        val history = StatisticsHistoryViewModel(localDataRepository, settingsRepository, timeProvider, testDispatcher)
+        val viewModel = StatisticsViewModel(localDataRepository, settingsRepository, timeProvider, timeFormatProvider, testDispatcher)
         advanceUntilIdle()
 
         val workday = LocalDate(2024, 6, 30)
-        assertEquals(workday, overview.uiState.value.statisticsData.today)
-        assertEquals(workday.toEpochMilliseconds(), history.uiState.value.data.x.last())
+        assertEquals(workday, viewModel.uiState.value.statisticsData.today)
+        assertEquals(workday.toEpochMilliseconds(), viewModel.uiState.value.historyChartData.x.last())
+    }
+
+    @Test
+    fun `Changing a history setting moves overview and history to the same new workday`() = runTest {
+        timeProvider.wallClock = LocalDateTime(2024, 7, 2, 12, 0).toEpochMilliseconds()
+        viewModel.setHistoryInterval(HistoryIntervalType.MONTHS)
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(LocalDate(2024, 7, 2), state.statisticsData.today)
+        assertEquals(HistoryIntervalType.MONTHS, state.historyChartData.type)
+        assertEquals(LocalDate(2024, 7, 1).toEpochMilliseconds(), state.historyChartData.x.last())
+    }
+
+    @Test
+    fun `Workday settings are observed`() = runTest {
+        timeProvider.wallClock = LocalDateTime(2024, 7, 2, 4, 0).toEpochMilliseconds()
+        settingsRepository.update { it.copy(workdayStart = 0) }
+        advanceUntilIdle()
+        assertEquals(LocalDate(2024, 7, 2), viewModel.uiState.value.statisticsData.today)
+        settingsRepository.update { it.copy(workdayStart = 5 * 3600) }
+        advanceUntilIdle()
+        assertEquals(LocalDate(2024, 7, 1), viewModel.uiState.value.statisticsData.today)
+    }
+
+    @Test
+    fun `The label filter applies to the overview and the history`() = runTest {
+        timeProvider.wallClock = LocalDateTime(2024, 7, 2, 12, 0).toEpochMilliseconds()
+        val session = Session.default().copy(timestamp = timeProvider.now(), duration = 25, isWork = true)
+        fakeSessionDao.insert(session.copy(id = 20, label = "A").toLocal())
+        fakeSessionDao.insert(session.copy(id = 21, label = "B").toLocal())
+        viewModel.setIsLineChart(false)
+        viewModel.setSelectedLabels(listOf("A"))
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(mapOf("A" to 25L), state.statisticsData.overviewData.getValue(OverviewDurationType.TODAY).workPerLabel)
+        assertEquals(setOf("A"), state.historyChartData.y.keys)
+        assertEquals(25L, state.historyChartData.y.getValue("A").last())
+    }
+
+    @Test
+    fun `A line chart always has its series while switching from bars without the default label`() = runTest {
+        viewModel.setIsLineChart(false)
+        viewModel.setSelectedLabels(listOf("A"))
+        advanceUntilIdle()
+        viewModel.uiState.test {
+            assertEquals(false, awaitItem().historyChartData.isLineChart)
+            viewModel.setIsLineChart(true)
+            do {
+                val data = awaitItem().historyChartData
+                assertEquals(data.isLineChart, Label.DEFAULT_LABEL_NAME in data.y)
+            } while (!data.isLineChart)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Charts always come with the labels they were computed for`() = runTest {
+        timeProvider.wallClock = LocalDateTime(2024, 7, 2, 12, 0).toEpochMilliseconds()
+        listOf("A", "B", "C").forEachIndexed { index, label ->
+            val session = Session.default().copy(id = 20L + index, timestamp = timeProvider.now(), duration = 25, label = label, isWork = true)
+            fakeSessionDao.insert(session.toLocal())
+        }
+        viewModel.setIsLineChart(false)
+        advanceUntilIdle()
+        viewModel.uiState.test {
+            viewModel.setSelectedLabels(listOf("A"))
+            advanceUntilIdle()
+            viewModel.setSelectedLabels(listOf("C", "B"))
+            advanceUntilIdle()
+            do {
+                val state = awaitItem()
+                val labels = state.chartLabels.map { it.name }
+                val workPerLabel = state.statisticsData.overviewData.getValue(OverviewDurationType.TODAY).workPerLabel
+                assertTrue { labels.containsAll(workPerLabel.keys) }
+                assertEquals(labels.distinct(), state.historyChartData.y.keys.toList())
+            } while (labels != listOf("B", "C"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Chart labels follow color changes`() = runTest {
+        val label = Label.defaultLabel().copy(name = "D", colorIndex = 1)
+        fakeLabelDao.insert(label.toLocal())
+        advanceUntilIdle()
+        localDataRepository.updateLabel("D", label.copy(colorIndex = 7))
+        advanceUntilIdle()
+        assertEquals(7, viewModel.uiState.value.chartLabels.single { it.name == "D" }.colorIndex)
     }
 
     private suspend fun populateRepo() {

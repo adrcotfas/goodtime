@@ -70,26 +70,18 @@ fun PieChartSection(
     overviewDurationType: OverviewDurationType,
     onChangeType: (OverviewDurationType) -> Unit,
     typeNames: Map<OverviewDurationType, String>,
-    selectedLabels: List<LabelData>,
+    labels: List<LabelData>,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val workPerLabel = overviewData.getValue(overviewDurationType).workPerLabel.filterValues { it != 0L }
 
-    // Might happen when we toggle showing archived labels
-    if (!selectedLabels
-            .map { it.name }
-            .containsAll(workPerLabel.keys.minus(Label.OTHERS_LABEL_NAME))
-    ) {
-        return
-    }
-
-    val labels = workPerLabel.keys.toList()
-    val values = labels.map { workPerLabel.getValue(it) }
+    val names = workPerLabel.keys.toList()
+    val values = workPerLabel.values.toList()
 
     val defaultName = stringResource(Res.string.labels_default_label_name)
     val othersName = stringResource(Res.string.labels_others)
     val labelNames =
-        labels.map {
+        names.map {
             when (it) {
                 Label.DEFAULT_LABEL_NAME -> defaultName
                 Label.OTHERS_LABEL_NAME -> othersName
@@ -97,10 +89,10 @@ fun PieChartSection(
             }
         }
     val colors =
-        labels.map {
+        names.map {
             when (it) {
                 Label.OTHERS_LABEL_NAME -> MaterialTheme.getLabelColor(Label.OTHERS_LABEL_COLOR_INDEX)
-                else -> MaterialTheme.getLabelColor(selectedLabels.first { label -> label.name == it }.colorIndex)
+                else -> MaterialTheme.getLabelColor(labels.first { label -> label.name == it }.colorIndex)
             }
         }
 

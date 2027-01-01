@@ -36,7 +36,6 @@ data class PeriodTotals(
     val work: Long = 0,
     val breaks: Long = 0,
     val workSessions: Int = 0,
-    // TODO: consider including the color index in this map
     val workPerLabel: Map<String, Long> = emptyMap(),
 )
 

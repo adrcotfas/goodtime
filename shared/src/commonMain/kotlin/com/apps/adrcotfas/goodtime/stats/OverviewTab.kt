@@ -22,13 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.apps.adrcotfas.goodtime.bl.LabelData
 import com.apps.adrcotfas.goodtime.bl.TimeUtils.getLocalizedMonthNamesForStats
 import com.apps.adrcotfas.goodtime.common.weekNumber
+import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import com.apps.adrcotfas.goodtime.data.settings.StatisticsSettings
@@ -50,10 +50,11 @@ fun OverviewTab(
     onChangeOverviewType: (OverviewType) -> Unit,
     onChangeOverviewDurationType: (OverviewDurationType) -> Unit,
     onChangePieChartOverviewType: (OverviewDurationType) -> Unit,
-    historyChartViewModel: StatisticsHistoryViewModel,
+    historyChartData: HistoryChartData,
+    chartLabels: List<LabelData>,
+    onChangeHistoryInterval: (HistoryIntervalType) -> Unit,
 ) {
     val today = statisticsData.today
-    val uiState by historyChartViewModel.uiState.collectAsStateWithLifecycle()
 
     val monthNames = remember { getLocalizedMonthNamesForStats() }
 
@@ -81,7 +82,13 @@ fun OverviewTab(
             onChangeOverviewType,
         )
 
-        HistorySection(historyChartViewModel)
+        HistorySection(
+            data = historyChartData,
+            overviewType = statisticsSettings.overviewType,
+            firstDayOfWeek = firstDayOfWeek,
+            labels = chartLabels,
+            onChangeType = onChangeHistoryInterval,
+        )
 
         ProductiveTimeSection(
             statisticsData.productiveHoursOfTheDay,
@@ -95,13 +102,13 @@ fun OverviewTab(
             endLocalDate = today,
         )
 
-        if (uiState.selectedLabels.size > 1) {
+        if (chartLabels.size > 1) {
             PieChartSection(
                 statisticsData.overviewData,
                 statisticsSettings.pieChartViewType,
                 onChangePieChartOverviewType,
                 typeNames = typeNames,
-                selectedLabels = uiState.selectedLabels,
+                labels = chartLabels,
             )
         }
 

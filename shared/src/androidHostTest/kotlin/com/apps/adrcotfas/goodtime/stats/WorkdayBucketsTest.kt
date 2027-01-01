@@ -107,7 +107,7 @@ class WorkdayBucketsTest {
         calendar = calendar(now),
         type = type,
         overviewType = OverviewType.TIME,
-        aggregate = false,
+        isLineChart = false,
     )
 
     private fun calendar(now: LocalDateTime) = WorkdayCalendar(fiveAm, DayOfWeek.MONDAY, now.toEpochMilliseconds())

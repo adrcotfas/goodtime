@@ -143,7 +143,7 @@ class HistoryChartDataTest {
                 calendar = WorkdayCalendar(0, DayOfWeek.MONDAY, now),
                 type = HistoryIntervalType.DAYS,
                 overviewType = OverviewType.TIME,
-                aggregate = false,
+                isLineChart = false,
             )
         assertEquals(HistoryChartData.NUM_DAYS + 1, data.x.size)
         assertEquals(listOf(7L, 10L), data.y.getValue("a").takeLast(2))
@@ -171,7 +171,7 @@ class HistoryChartDataTest {
                     calendar = WorkdayCalendar(0, DayOfWeek.SUNDAY, now),
                     type = type,
                     overviewType = OverviewType.SESSIONS,
-                    aggregate = true,
+                    isLineChart = true,
                 )
             val (first, last) = expected.getValue(type)
             assertEquals(first.toEpochMilliseconds(), data.x.first(), "$type")
