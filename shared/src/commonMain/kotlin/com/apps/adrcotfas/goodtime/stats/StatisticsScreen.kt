@@ -72,11 +72,9 @@ import goodtime_productivity.shared.generated.resources.stats_overview
 import goodtime_productivity.shared.generated.resources.stats_timeline
 import goodtime_productivity.shared.generated.resources.unlock_premium
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -297,21 +295,7 @@ fun StatisticsScreen(
                     DatePickerDialog(
                         onDismiss = { showDatePicker = false },
                         onConfirm = {
-                            val selectedUtcDate =
-                                Instant
-                                    .fromEpochMilliseconds(it)
-                                    .toLocalDateTime(TimeZone.UTC)
-                                    .date
-                            val newDateTime = LocalDateTime(selectedUtcDate, dateTime.time)
-                            val newTimestamp =
-                                newDateTime
-                                    .toInstant(timeZone)
-                                    .toEpochMilliseconds()
-                            viewModel.updateSessionToEdit(
-                                uiState.newSession.copy(
-                                    timestamp = newTimestamp,
-                                ),
-                            )
+                            viewModel.updateSessionToEdit(uiState.newSession.withUtcDate(it))
                             showDatePicker = false
                         },
                         datePickerState = datePickerState,
@@ -332,18 +316,7 @@ fun StatisticsScreen(
                     TimePicker(
                         onDismiss = { showTimePicker = false },
                         onConfirm = {
-                            val newTime = it.toLocalTime()
-                            val newDateTime = LocalDateTime(dateTime.date, newTime)
-                            val newTimestamp =
-                                newDateTime
-                                    .toInstant(timeZone)
-                                    .toEpochMilliseconds()
-
-                            viewModel.updateSessionToEdit(
-                                uiState.newSession.copy(
-                                    timestamp = newTimestamp,
-                                ),
-                            )
+                            viewModel.updateSessionToEdit(uiState.newSession.withTime(it.toLocalTime()))
                             showTimePicker = false
                         },
                         timePickerState = timePickerState,
