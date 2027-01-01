@@ -17,6 +17,9 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
+import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
+import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
@@ -106,8 +109,57 @@ class StatisticsDataTest {
                 Session.create(timestamp = now - 400.days.inWholeMilliseconds, duration = 600, interruptions = 0, label = "", isWork = true),
                 Session.create(timestamp = now - 1.days.inWholeMilliseconds, duration = 60, interruptions = 0, label = "", isWork = true),
             )
-        val heatmap = computeStatisticsData(sessions, DayOfWeek.MONDAY, 0).heatmapData
+        val heatmap = computeStatisticsData(sessions, WorkdayCalendar(0, DayOfWeek.MONDAY, now)).heatmapData
         assertEquals(1, heatmap.size)
         assertTrue(heatmap.values.single() == 1f)
+    }
+
+    @Test
+    fun totalsCoverEachPeriod() {
+        fun session(
+            day: LocalDate,
+            duration: Long,
+            label: String = "a",
+            isWork: Boolean = true,
+        ) = Session.create(
+            timestamp = LocalDateTime(day.year, day.month, day.day, 12, 0).toEpochMilliseconds(),
+            duration = duration,
+            interruptions = 0,
+            label = label,
+            isWork = isWork,
+        )
+        // Wednesday; the week starts on Monday the 17th
+        val today = LocalDate(2026, 8, 19)
+        val sessions =
+            listOf(
+                session(today, 1),
+                session(today, 2, label = "b"),
+                session(today, 100, isWork = false),
+                session(LocalDate(2026, 8, 17), 10),
+                session(LocalDate(2026, 8, 17), 200, isWork = false),
+                session(LocalDate(2026, 8, 16), 20),
+                session(LocalDate(2026, 8, 1), 400, isWork = false),
+                session(LocalDate(2026, 7, 31), 40),
+                session(LocalDate(2020, 1, 1), 80),
+                session(LocalDate(2020, 1, 1), 800, isWork = false),
+            )
+        val now = LocalDateTime(2026, 8, 19, 15, 0).toEpochMilliseconds()
+        val totals = computeStatisticsData(sessions, WorkdayCalendar(0, DayOfWeek.MONDAY, now)).overviewData
+
+        assertEquals(listOf(3L, 13L, 33L, 153L), listOf(totals.workToday, totals.workThisWeek, totals.workThisMonth, totals.workTotal))
+        assertEquals(listOf(100L, 300L, 700L, 1500L), listOf(totals.breakToday, totals.breakThisWeek, totals.breakThisMonth, totals.breakTotal))
+        assertEquals(
+            listOf(2L, 3L, 4L, 6L),
+            listOf(totals.workSessionsToday, totals.workSessionsThisWeek, totals.workSessionsThisMonth, totals.workSessionsTotal),
+        )
+        assertEquals(
+            listOf(
+                mapOf("a" to 1L, "b" to 2L),
+                mapOf("a" to 11L, "b" to 2L),
+                mapOf("a" to 31L, "b" to 2L),
+                mapOf("a" to 151L, "b" to 0L, Label.OTHERS_LABEL_NAME to 2L),
+            ),
+            listOf(totals.workTodayPerLabel, totals.workThisWeekPerLabel, totals.workThisMonthPerLabel, totals.workTotalPerLabel),
+        )
     }
 }

@@ -44,7 +44,7 @@ val viewModelModule: Module =
         viewModelOf(::AboutViewModel)
         viewModelOf(::AcknowledgementsViewModel)
         viewModel { StatisticsViewModel(get(), get(), get(), get()) }
-        viewModel { StatisticsHistoryViewModel(get(), get()) }
+        viewModel { StatisticsHistoryViewModel(get(), get(), get()) }
     }
 
 val mainModule: Module =

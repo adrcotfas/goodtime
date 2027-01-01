@@ -17,11 +17,8 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
-import com.apps.adrcotfas.goodtime.common.Time.adjustedDate
-import com.apps.adrcotfas.goodtime.common.Time.currentDateTime
-import com.apps.adrcotfas.goodtime.common.Time.toLocalDateTime
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.common.firstDayOfThisQuarter
-import com.apps.adrcotfas.goodtime.common.firstDayOfWeekInThisWeek
 import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
@@ -33,11 +30,8 @@ import com.apps.adrcotfas.goodtime.stats.HistoryChartData.Companion.NUM_QUARTERS
 import com.apps.adrcotfas.goodtime.stats.HistoryChartData.Companion.NUM_WEEKS
 import com.apps.adrcotfas.goodtime.stats.HistoryChartData.Companion.NUM_YEARS
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
-import kotlinx.datetime.plus
 
 data class HistoryChartData(
     val x: List<Long> = emptyList(),
@@ -55,105 +49,26 @@ data class HistoryChartData(
 fun computeHistoryChartData(
     sessions: List<Session>,
     labels: List<String>,
-    workDayStart: Int,
-    firstDayOfWeek: DayOfWeek,
+    calendar: WorkdayCalendar,
     type: HistoryIntervalType,
     overviewType: OverviewType,
     aggregate: Boolean,
-    now: LocalDateTime = currentDateTime(),
 ): HistoryChartData {
-    val today = adjustedDate(now, workDayStart)
-
-    data class IterationData(
-        val intervalStart: LocalDate,
-        val intervalLength: Int,
-        val step: DatePeriod,
-    )
-
-    val iterationData: IterationData =
-        when (type) {
-            HistoryIntervalType.DAYS -> {
-                IterationData(
-                    intervalStart = today.minus(DatePeriod(days = NUM_DAYS)),
-                    intervalLength = NUM_DAYS,
-                    step = DatePeriod(days = 1),
-                )
-            }
-
-            HistoryIntervalType.WEEKS -> {
-                IterationData(
-                    intervalStart =
-                    today
-                        .firstDayOfWeekInThisWeek(firstDayOfWeek)
-                        .minus(DatePeriod(days = NUM_WEEKS * 7)),
-                    intervalLength = NUM_WEEKS,
-                    step = DatePeriod(days = 7),
-                )
-            }
-
-            HistoryIntervalType.MONTHS -> {
-                IterationData(
-                    intervalStart =
-                    LocalDate(
-                        today.year,
-                        today.month,
-                        1,
-                    ).minus(DatePeriod(months = NUM_MONTHS)),
-                    intervalLength = NUM_MONTHS,
-                    step = DatePeriod(months = 1),
-                )
-            }
-
-            HistoryIntervalType.QUARTERS -> {
-                IterationData(
-                    intervalStart =
-                    today
-                        .firstDayOfThisQuarter()
-                        .minus(DatePeriod(months = NUM_QUARTERS * 3)),
-                    intervalLength = NUM_QUARTERS,
-                    step = DatePeriod(months = 3),
-                )
-            }
-
-            HistoryIntervalType.YEARS -> {
-                IterationData(
-                    intervalStart =
-                    LocalDate(
-                        today.year,
-                        1,
-                        1,
-                    ).minus(DatePeriod(years = NUM_YEARS)),
-                    intervalLength = NUM_YEARS,
-                    step = DatePeriod(years = 1),
-                )
-            }
-        }
-
     // timestamp to (label to duration)
     val intermediateData = mutableMapOf<LocalDate, MutableMap<String, Long>>()
 
     // Initialize the data with zeros to default label
-    var tmpDate = iterationData.intervalStart
-    repeat(iterationData.intervalLength + 1) {
-        intermediateData[tmpDate] =
+    val lastInterval = type.startOf(calendar.today, calendar)
+    for (i in type.count downTo 0) {
+        intermediateData[type.stepBack(lastInterval, i)] =
             (if (aggregate) listOf(Label.DEFAULT_LABEL_NAME) else labels).associateWith { 0L }.toMutableMap()
-        tmpDate = tmpDate.plus(iterationData.step)
     }
 
     sessions.forEach { session ->
         if (session.isWork) {
-            val date = adjustedDate(toLocalDateTime(session.timestamp), workDayStart)
+            val interval = type.startOf(calendar.dateOf(session.timestamp), calendar)
             val label = if (aggregate) Label.DEFAULT_LABEL_NAME else session.label
-            val dateToConsider =
-                when (type) {
-                    HistoryIntervalType.DAYS -> date
-                    HistoryIntervalType.WEEKS -> date.firstDayOfWeekInThisWeek(firstDayOfWeek)
-                    HistoryIntervalType.MONTHS -> LocalDate(date.year, date.month, 1)
-                    HistoryIntervalType.QUARTERS -> date.firstDayOfThisQuarter()
-                    HistoryIntervalType.YEARS -> LocalDate(date.year, 1, 1)
-                }
-
-            intermediateData[dateToConsider]?.let {
+            intermediateData[interval]?.let {
                 it[label] = (it[label] ?: 0L) + if (overviewType == OverviewType.TIME) session.duration else 1
             }
         }
@@ -169,6 +84,39 @@ fun computeHistoryChartData(
     }
 
     return HistoryChartData(x = x, y = y)
+}
+
+private val HistoryIntervalType.count: Int
+    get() = when (this) {
+        HistoryIntervalType.DAYS -> NUM_DAYS
+        HistoryIntervalType.WEEKS -> NUM_WEEKS
+        HistoryIntervalType.MONTHS -> NUM_MONTHS
+        HistoryIntervalType.QUARTERS -> NUM_QUARTERS
+        HistoryIntervalType.YEARS -> NUM_YEARS
+    }
+
+private fun HistoryIntervalType.stepBack(
+    date: LocalDate,
+    steps: Int,
+): LocalDate = date.minus(
+    when (this) {
+        HistoryIntervalType.DAYS -> DatePeriod(days = steps)
+        HistoryIntervalType.WEEKS -> DatePeriod(days = steps * 7)
+        HistoryIntervalType.MONTHS -> DatePeriod(months = steps)
+        HistoryIntervalType.QUARTERS -> DatePeriod(months = steps * 3)
+        HistoryIntervalType.YEARS -> DatePeriod(years = steps)
+    },
+)
+
+private fun HistoryIntervalType.startOf(
+    date: LocalDate,
+    calendar: WorkdayCalendar,
+): LocalDate = when (this) {
+    HistoryIntervalType.DAYS -> date
+    HistoryIntervalType.WEEKS -> calendar.startOfWeek(date)
+    HistoryIntervalType.MONTHS -> LocalDate(date.year, date.month, 1)
+    HistoryIntervalType.QUARTERS -> date.firstDayOfThisQuarter()
+    HistoryIntervalType.YEARS -> LocalDate(date.year, 1, 1)
 }
 
 /**

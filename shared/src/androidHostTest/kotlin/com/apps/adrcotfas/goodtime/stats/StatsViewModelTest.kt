@@ -19,6 +19,7 @@ package com.apps.adrcotfas.goodtime.stats
 
 import androidx.paging.testing.asSnapshot
 import app.cash.turbine.test
+import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepositoryImpl
 import com.apps.adrcotfas.goodtime.data.model.Label
@@ -40,6 +41,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -228,6 +231,19 @@ class StatsViewModelTest {
         viewModel.setShowArchived(false)
         advanceUntilIdle()
         assertEquals(viewModel.uiState.value.labels.map { it.name }, viewModel.uiState.value.selectedLabels)
+    }
+
+    @Test
+    fun `Overview and history share the workday of the injected clock`() = runTest {
+        settingsRepository.update { it.copy(workdayStart = 5 * 3600) }
+        timeProvider.wallClock = LocalDateTime(2024, 7, 1, 4, 59).toEpochMilliseconds()
+        val overview = StatisticsViewModel(localDataRepository, settingsRepository, timeProvider, timeFormatProvider, testDispatcher)
+        val history = StatisticsHistoryViewModel(localDataRepository, settingsRepository, timeProvider, testDispatcher)
+        advanceUntilIdle()
+
+        val workday = LocalDate(2024, 6, 30)
+        assertEquals(workday, overview.uiState.value.statisticsData.today)
+        assertEquals(workday.toEpochMilliseconds(), history.uiState.value.data.x.last())
     }
 
     private suspend fun populateRepo() {

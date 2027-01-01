@@ -17,6 +17,7 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
@@ -62,7 +63,7 @@ class WorkdayBucketsTest {
 
     @Test
     fun `today is the previous day until the workday starts`() {
-        fun todayAt(now: LocalDateTime) = computeStatisticsData(emptyList(), DayOfWeek.MONDAY, fiveAm, now).today
+        fun todayAt(now: LocalDateTime) = computeStatisticsData(emptyList(), calendar(now)).today
 
         assertEquals(LocalDate(2024, 6, 30), todayAt(LocalDateTime(2024, 7, 1, 4, 59)))
         assertEquals(LocalDate(2024, 7, 1), todayAt(LocalDateTime(2024, 7, 1, 5, 0)))
@@ -72,7 +73,7 @@ class WorkdayBucketsTest {
     fun `a session in the next workday is not part of today`() {
         val now = LocalDateTime(2024, 7, 1, 2, 0)
         val session = LocalDateTime(2024, 7, 1, 10, 0)
-        val data = computeStatisticsData(listOf(workSession(session)), DayOfWeek.MONDAY, fiveAm, now)
+        val data = computeStatisticsData(listOf(workSession(session)), calendar(now))
 
         assertEquals(0L, data.overviewData.workToday)
         assertEquals(0L, data.overviewData.workThisWeek)
@@ -87,7 +88,7 @@ class WorkdayBucketsTest {
         now: LocalDateTime,
         expected: LocalDate,
     ) {
-        val heatmap = computeStatisticsData(listOf(workSession(session)), DayOfWeek.MONDAY, fiveAm, now).heatmapData
+        val heatmap = computeStatisticsData(listOf(workSession(session)), calendar(now)).heatmapData
         assertEquals(setOf(expected), heatmap.keys)
 
         val history = history(session, now, HistoryIntervalType.DAYS)
@@ -102,13 +103,13 @@ class WorkdayBucketsTest {
     ) = computeHistoryChartData(
         sessions = listOf(workSession(session)),
         labels = listOf("a"),
-        workDayStart = fiveAm,
-        firstDayOfWeek = DayOfWeek.MONDAY,
+        calendar = calendar(now),
         type = type,
         overviewType = OverviewType.TIME,
         aggregate = false,
-        now = now,
     )
+
+    private fun calendar(now: LocalDateTime) = WorkdayCalendar(fiveAm, DayOfWeek.MONDAY, now.toEpochMilliseconds())
 
     private fun workSession(at: LocalDateTime) = Session.create(timestamp = at.toEpochMilliseconds(), duration = 25, interruptions = 0, label = "a", isWork = true)
 }

@@ -26,6 +26,7 @@ import androidx.paging.map
 import com.apps.adrcotfas.goodtime.bl.LabelData
 import com.apps.adrcotfas.goodtime.bl.TimeProvider
 import com.apps.adrcotfas.goodtime.common.TimeFormatProvider
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
@@ -156,8 +157,7 @@ class StatisticsViewModel(
                             withContext(defaultDispatcher) {
                                 computeStatisticsData(
                                     sessions = sessions,
-                                    firstDayOfWeek = uiState.value.firstDayOfWeek,
-                                    secondOfDay = uiState.value.workDayStart,
+                                    calendar = WorkdayCalendar(uiState.value.workDayStart, uiState.value.firstDayOfWeek, timeProvider.now()),
                                 )
                             }
                         }

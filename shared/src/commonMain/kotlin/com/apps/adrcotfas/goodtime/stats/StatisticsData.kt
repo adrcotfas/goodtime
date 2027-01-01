@@ -19,14 +19,14 @@ package com.apps.adrcotfas.goodtime.stats
 
 import com.apps.adrcotfas.goodtime.common.Time
 import com.apps.adrcotfas.goodtime.common.Time.toLocalDateTime
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.model.Session
+import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
-import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.milliseconds
@@ -65,14 +65,9 @@ data class StatisticsData(
 
 fun computeStatisticsData(
     sessions: List<Session>,
-    firstDayOfWeek: DayOfWeek,
-    secondOfDay: Int,
-    now: LocalDateTime = Time.currentDateTime(),
+    calendar: WorkdayCalendar,
 ): StatisticsData {
-    val startOfToday = Time.startOfTodayAdjusted(secondOfDay, now)
-    val today = Time.adjustedDate(now, secondOfDay)
-    val startOfThisWeek = Time.startOfThisWeekAdjusted(firstDayOfWeek, secondOfDay, now).date
-    val thisWeek = startOfThisWeek..startOfThisWeek.plus(DatePeriod(days = 6))
+    val today = calendar.today
     val oneYearAgo = today.minus(DatePeriod(years = 1))
 
     val workTodayPerLabel = mutableMapOf<String, Long>()
@@ -106,17 +101,17 @@ fun computeStatisticsData(
         }
 
     sessions.forEach { session ->
-        val date = Time.adjustedDate(toLocalDateTime(session.timestamp), secondOfDay)
-        val isToday = date == today
-        val isThisWeek = date in thisWeek
-        val isThisMonth = date.year == today.year && date.month == today.month
+        val date = calendar.dateOf(session.timestamp)
+        val isToday = calendar.isIn(OverviewDurationType.TODAY, date)
+        val isThisWeek = calendar.isIn(OverviewDurationType.THIS_WEEK, date)
+        val isThisMonth = calendar.isIn(OverviewDurationType.THIS_MONTH, date)
 
         if (session.isWork) {
             if (date in oneYearAgo..today) {
                 heatmapData[date] = (heatmapData[date] ?: 0f) + session.duration
                 maxHeatMapValue = maxOf(maxHeatMapValue, heatmapData[date] ?: 0f)
 
-                val weight = calculateSessionWeight(session.timestamp, startOfToday)
+                val weight = calculateSessionWeight(session.timestamp, calendar.startOfToday)
 
                 val currentSplitByHour = splitSessionByHour(toLocalDateTime(session.timestamp), session.duration)
                 currentSplitByHour.forEach { (hour, value) ->

@@ -26,6 +26,7 @@ import com.apps.adrcotfas.goodtime.bl.StreakManager
 import com.apps.adrcotfas.goodtime.bl.TimerManager
 import com.apps.adrcotfas.goodtime.bl.TimerStateRestoration
 import com.apps.adrcotfas.goodtime.bl.TimerType
+import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepositoryImpl
 import com.apps.adrcotfas.goodtime.data.model.Label
@@ -50,6 +51,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -110,6 +112,15 @@ class TimerViewModelTest {
         timerManager.setup()
         viewModel =
             TimerViewModel(timerManager, timeProvider, settingsRepo, localDataRepo, FakeInstallDateProvider())
+    }
+
+    @Test
+    fun `start of today follows the workday start and the injected clock`() = runTest(testDispatcher) {
+        settingsRepo.update { it.copy(workdayStart = 5 * 3600) }
+        timeProvider.wallClock = LocalDateTime(2024, 7, 1, 4, 59).toEpochMilliseconds()
+        viewModel.refreshStartOfToday()
+        val startOfToday = viewModel.uiState.first { it.startOfToday != 0L }.startOfToday
+        assertEquals(LocalDateTime(2024, 6, 30, 5, 0).toEpochMilliseconds(), startOfToday)
     }
 
     @AfterTest

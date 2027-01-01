@@ -22,7 +22,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
@@ -53,45 +52,6 @@ fun Duration.formatOverview(): String {
 }
 
 object Time {
-    /** The day [dateTime] belongs to: before the workday start it's still the previous day. */
-    fun adjustedDate(
-        dateTime: LocalDateTime,
-        secondOfDay: Int,
-    ): LocalDate = if (dateTime.time.toSecondOfDay() < secondOfDay) {
-        dateTime.date.minus(DatePeriod(days = 1))
-    } else {
-        dateTime.date
-    }
-
-    private fun LocalDate.atWorkdayStart(secondOfDay: Int) = atTime(LocalTime.fromSecondOfDay(secondOfDay))
-
-    fun startOfTodayAdjusted(
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): Long = adjustedDate(now, secondOfDay).atWorkdayStart(secondOfDay).toEpochMilliseconds()
-
-    fun startOfThisWeekAdjusted(
-        startDayOfWeek: DayOfWeek,
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): LocalDateTime {
-        var date = adjustedDate(now, secondOfDay)
-        while (date.dayOfWeek != startDayOfWeek) {
-            date = date.minus(1, DateTimeUnit.DAY)
-        }
-
-        return date.atWorkdayStart(secondOfDay)
-    }
-
-    fun startOfThisMonth(
-        secondOfDay: Int,
-        now: LocalDateTime = currentDateTime(),
-    ): LocalDateTime {
-        val adjusted = adjustedDate(now, secondOfDay)
-        val date = LocalDate(adjusted.year, adjusted.month, 1)
-        return date.atWorkdayStart(secondOfDay)
-    }
-
     fun currentDateTime(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
     fun toLocalDateTime(epochMillis: Long): LocalDateTime {

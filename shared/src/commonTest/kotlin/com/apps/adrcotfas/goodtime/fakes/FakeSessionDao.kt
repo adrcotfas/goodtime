@@ -96,7 +96,7 @@ class FakeSessionDao : SessionDao {
 
     override fun selectAfter(timestamp: Long): Flow<List<LocalSession>> = sessions.map { sessions ->
         sessions.filter {
-            it.timestamp > timestamp
+            it.timestamp >= timestamp
         }
     }
 
@@ -125,7 +125,7 @@ class FakeSessionDao : SessionDao {
         after: Long,
     ): Flow<List<LocalSession>> = sessions.map { sessions ->
         sessions.filter {
-            it.labelName in labelNames && it.timestamp > after
+            it.labelName in labelNames && it.timestamp >= after
         }
     }
 

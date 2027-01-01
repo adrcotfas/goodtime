@@ -20,6 +20,8 @@ package com.apps.adrcotfas.goodtime.stats
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.apps.adrcotfas.goodtime.bl.LabelData
+import com.apps.adrcotfas.goodtime.bl.TimeProvider
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.settings.HistoryChartSettings
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
@@ -60,6 +62,7 @@ private data class HistoryScreenSettings(
 class StatisticsHistoryViewModel(
     private val localDataRepo: LocalDataRepository,
     private val settingsRepository: SettingsRepository,
+    private val timeProvider: TimeProvider,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(StatisticsHistoryUiState())
@@ -112,8 +115,7 @@ class StatisticsHistoryViewModel(
                                     labels = it.selectedLabels.map { label -> label.name },
                                     type = it.type,
                                     overviewType = it.overviewType,
-                                    firstDayOfWeek = it.firstDayOfWeek,
-                                    workDayStart = it.workdayStart,
+                                    calendar = WorkdayCalendar(it.workdayStart, it.firstDayOfWeek, timeProvider.now()),
                                     aggregate = it.isLineChart,
                                 )
                             }

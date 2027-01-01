@@ -31,7 +31,7 @@ import com.apps.adrcotfas.goodtime.bl.isActive
 import com.apps.adrcotfas.goodtime.bl.isBreak
 import com.apps.adrcotfas.goodtime.bl.isPaused
 import com.apps.adrcotfas.goodtime.common.InstallDateProvider
-import com.apps.adrcotfas.goodtime.common.Time
+import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.data.local.LocalDataRepository
 import com.apps.adrcotfas.goodtime.data.settings.LongBreakData
 import com.apps.adrcotfas.goodtime.data.settings.SettingsRepository
@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.time.Duration.Companion.days
@@ -293,8 +294,9 @@ class TimerViewModel(
 
     fun refreshStartOfToday() {
         viewModelScope.launch {
+            val settings = settingsRepo.settings.first()
             val startOfToday =
-                Time.startOfTodayAdjusted(settingsRepo.settings.map { it.workdayStart }.first())
+                WorkdayCalendar(settings.workdayStart, DayOfWeek(settings.firstDayOfWeek), timeProvider.now()).startOfToday
             _uiState.update {
                 it.copy(startOfToday = startOfToday)
             }
