@@ -21,6 +21,7 @@ import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Session
 import com.apps.adrcotfas.goodtime.data.settings.HistoryIntervalType
+import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -75,10 +76,10 @@ class WorkdayBucketsTest {
         val session = LocalDateTime(2024, 7, 1, 10, 0)
         val data = computeStatisticsData(listOf(workSession(session)), calendar(now))
 
-        assertEquals(0L, data.overviewData.workToday)
-        assertEquals(0L, data.overviewData.workThisWeek)
-        assertEquals(0L, data.overviewData.workThisMonth)
-        assertEquals(25L, data.overviewData.workTotal)
+        assertEquals(0L, data.overviewData.getValue(OverviewDurationType.TODAY).work)
+        assertEquals(0L, data.overviewData.getValue(OverviewDurationType.THIS_WEEK).work)
+        assertEquals(0L, data.overviewData.getValue(OverviewDurationType.THIS_MONTH).work)
+        assertEquals(25L, data.overviewData.getValue(OverviewDurationType.TOTAL).work)
         assertEquals(emptySet(), data.heatmapData.keys)
         assertEquals(0L, history(session, now, HistoryIntervalType.DAYS).y.getValue("a").sum())
     }

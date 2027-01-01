@@ -43,26 +43,15 @@ import kotlin.time.Duration.Companion.minutes
 
 @Composable
 fun WorkBreakRatioSection(
-    overviewData: SessionOverviewData,
+    overviewData: OverviewData,
     overviewDurationType: OverviewDurationType,
     onChangeType: (OverviewDurationType) -> Unit,
     typeNames: Map<OverviewDurationType, String>,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val totalWork =
-        when (overviewDurationType) {
-            OverviewDurationType.TODAY -> overviewData.workToday
-            OverviewDurationType.THIS_WEEK -> overviewData.workThisWeek
-            OverviewDurationType.THIS_MONTH -> overviewData.workThisMonth
-            OverviewDurationType.TOTAL -> overviewData.workTotal
-        }
-    val totalBreak =
-        when (overviewDurationType) {
-            OverviewDurationType.TODAY -> overviewData.breakToday
-            OverviewDurationType.THIS_WEEK -> overviewData.breakThisWeek
-            OverviewDurationType.THIS_MONTH -> overviewData.breakThisMonth
-            OverviewDurationType.TOTAL -> overviewData.breakTotal
-        }
+    val totals = overviewData.getValue(overviewDurationType)
+    val totalWork = totals.work
+    val totalBreak = totals.breaks
 
     val denominator = totalWork + totalBreak
     val workPercentage = if (denominator > 0) round((totalWork.toDouble() * 100) / denominator) else 0.0

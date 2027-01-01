@@ -32,25 +32,15 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
-data class SessionOverviewData(
+data class PeriodTotals(
+    val work: Long = 0,
+    val breaks: Long = 0,
+    val workSessions: Int = 0,
     // TODO: consider including the color index in this map
-    val workTodayPerLabel: Map<String, Long> = emptyMap(),
-    val workSessionsToday: Long = 0,
-    val workToday: Long = 0,
-    val breakToday: Long = 0,
-    val workThisWeekPerLabel: Map<String, Long> = emptyMap(),
-    val workSessionsThisWeek: Long = 0,
-    val workThisWeek: Long = 0,
-    val breakThisWeek: Long = 0,
-    val workThisMonthPerLabel: Map<String, Long> = emptyMap(),
-    val workSessionsThisMonth: Long = 0,
-    val workThisMonth: Long = 0,
-    val breakThisMonth: Long = 0,
-    val workTotalPerLabel: Map<String, Long> = emptyMap(),
-    val workSessionsTotal: Long = 0,
-    val workTotal: Long = 0,
-    val breakTotal: Long = 0,
+    val workPerLabel: Map<String, Long> = emptyMap(),
 )
+
+typealias OverviewData = Map<OverviewDurationType, PeriodTotals>
 
 typealias HeatmapData = Map<LocalDate, Float>
 
@@ -58,7 +48,7 @@ typealias ProductiveHoursOfTheDay = Map<Int, Float>
 
 data class StatisticsData(
     val today: LocalDate = Time.currentDateTime().date,
-    val overviewData: SessionOverviewData = SessionOverviewData(),
+    val overviewData: OverviewData = OverviewDurationType.entries.associateWith { PeriodTotals() },
     val heatmapData: HeatmapData = emptyMap(),
     val productiveHoursOfTheDay: ProductiveHoursOfTheDay = emptyMap(),
 )
@@ -69,129 +59,48 @@ fun computeStatisticsData(
 ): StatisticsData {
     val today = calendar.today
     val oneYearAgo = today.minus(DatePeriod(years = 1))
-
-    val workTodayPerLabel = mutableMapOf<String, Long>()
-    var workSessionsToday = 0L
-    var workToday = 0L
-    var breakToday = 0L
-
-    val workThisWeekPerLabel = mutableMapOf<String, Long>()
-    var workSessionsThisWeek = 0L
-    var workThisWeek = 0L
-    var breakThisWeek = 0L
-
-    val workThisMonthPerLabel = mutableMapOf<String, Long>()
-    var workSessionsThisMonth = 0L
-    var workThisMonth = 0L
-    var breakThisMonth = 0L
-
-    val workTotalPerLabel = mutableMapOf<String, Long>()
-    var workSessionsTotal = 0L
-    var workTotal = 0L
-    var breakTotal = 0L
+    val sessionsPerDay = sessions.groupBy { calendar.dateOf(it.timestamp) }
 
     val heatmapData = mutableMapOf<LocalDate, Float>()
-    var maxHeatMapValue = 1f
+    val productiveHoursOfTheDay = (0..23).associateWith { 0f }.toMutableMap()
 
-    val productiveHoursOfTheDay =
-        mutableMapOf<Int, Float>().apply {
-            for (i in 0..23) {
-                this[i] = 0f
+    sessionsPerDay.filterKeys { it in oneYearAgo..today }.forEach { (date, daySessions) ->
+        val workSessions = daySessions.filter { it.isWork }
+        if (workSessions.isNotEmpty()) {
+            heatmapData[date] = workSessions.sumOf { it.duration }.toFloat()
+        }
+        workSessions.forEach { session ->
+            val weight = calculateSessionWeight(session.timestamp, calendar.startOfToday)
+            splitSessionByHour(toLocalDateTime(session.timestamp), session.duration).forEach { (hour, value) ->
+                productiveHoursOfTheDay[hour] = productiveHoursOfTheDay.getValue(hour) + value * weight
             }
         }
-
-    sessions.forEach { session ->
-        val date = calendar.dateOf(session.timestamp)
-        val isToday = calendar.isIn(OverviewDurationType.TODAY, date)
-        val isThisWeek = calendar.isIn(OverviewDurationType.THIS_WEEK, date)
-        val isThisMonth = calendar.isIn(OverviewDurationType.THIS_MONTH, date)
-
-        if (session.isWork) {
-            if (date in oneYearAgo..today) {
-                heatmapData[date] = (heatmapData[date] ?: 0f) + session.duration
-                maxHeatMapValue = maxOf(maxHeatMapValue, heatmapData[date] ?: 0f)
-
-                val weight = calculateSessionWeight(session.timestamp, calendar.startOfToday)
-
-                val currentSplitByHour = splitSessionByHour(toLocalDateTime(session.timestamp), session.duration)
-                currentSplitByHour.forEach { (hour, value) ->
-                    productiveHoursOfTheDay[hour] =
-                        (productiveHoursOfTheDay[hour] ?: 0f) + value * weight
-                }
-            }
-
-            if (isToday) {
-                workToday += session.duration
-                workTodayPerLabel[session.label] =
-                    (workTodayPerLabel[session.label] ?: 0L) + session.duration
-                workSessionsToday++
-            }
-            if (isThisWeek) {
-                workThisWeek += session.duration
-                workThisWeekPerLabel[session.label] =
-                    (workThisWeekPerLabel[session.label] ?: 0L) + session.duration
-                workSessionsThisWeek++
-            }
-            if (isThisMonth) {
-                workThisMonth += session.duration
-                workThisMonthPerLabel[session.label] =
-                    (workThisMonthPerLabel[session.label] ?: 0L) + session.duration
-                workSessionsThisMonth++
-            }
-            workTotal += session.duration
-            workTotalPerLabel[session.label] =
-                (workTotalPerLabel[session.label] ?: 0L) + session.duration
-            workSessionsTotal++
-        } else {
-            if (isToday) {
-                breakToday += session.duration
-            }
-            if (isThisWeek) {
-                breakThisWeek += session.duration
-            }
-            if (isThisMonth) {
-                breakThisMonth += session.duration
-            }
-            breakTotal += session.duration
-        }
     }
-
-    // normalize the values for the heatmap
-    heatmapData.forEach {
-        heatmapData[it.key] = (it.value / maxHeatMapValue).coerceIn(0f, 1f)
-    }
-
-    val maxProductiveHourOfTheDay = productiveHoursOfTheDay.values.maxOrNull() ?: 1f
-    productiveHoursOfTheDay.forEach {
-        productiveHoursOfTheDay[it.key] = (it.value / maxProductiveHourOfTheDay).coerceIn(0f, 1f)
-    }
-
-    val overviewData =
-        SessionOverviewData(
-            workTodayPerLabel = aggregateDataIfNeeded(workTodayPerLabel),
-            workSessionsToday = workSessionsToday,
-            workToday = workToday,
-            breakToday = breakToday,
-            workThisWeekPerLabel = aggregateDataIfNeeded(workThisWeekPerLabel),
-            workSessionsThisWeek = workSessionsThisWeek,
-            workThisWeek = workThisWeek,
-            breakThisWeek = breakThisWeek,
-            workThisMonthPerLabel = aggregateDataIfNeeded(workThisMonthPerLabel),
-            workSessionsThisMonth = workSessionsThisMonth,
-            workThisMonth = workThisMonth,
-            breakThisMonth = breakThisMonth,
-            workTotalPerLabel = aggregateDataIfNeeded(workTotalPerLabel),
-            workSessionsTotal = workSessionsTotal,
-            workTotal = workTotal,
-            breakTotal = breakTotal,
-        )
 
     return StatisticsData(
         today = today,
-        overviewData = overviewData,
-        heatmapData = heatmapData,
-        productiveHoursOfTheDay = productiveHoursOfTheDay,
+        overviewData =
+        OverviewDurationType.entries.associateWith { period ->
+            sessionsPerDay.filterKeys { calendar.isIn(period, it) }.values.flatten().totals()
+        },
+        heatmapData = heatmapData.normalized(atLeast = 1f),
+        productiveHoursOfTheDay = productiveHoursOfTheDay.normalized(),
     )
+}
+
+private fun List<Session>.totals(): PeriodTotals {
+    val (work, breaks) = partition { it.isWork }
+    return PeriodTotals(
+        work = work.sumOf { it.duration },
+        breaks = breaks.sumOf { it.duration },
+        workSessions = work.size,
+        workPerLabel = aggregateDataIfNeeded(work.groupBy { it.label }.mapValues { (_, sessions) -> sessions.sumOf { it.duration } }),
+    )
+}
+
+private fun <K> Map<K, Float>.normalized(atLeast: Float = 0f): Map<K, Float> {
+    val max = maxOf(atLeast, values.maxOrNull() ?: 0f)
+    return if (max == 0f) this else mapValues { (_, value) -> (value / max).coerceIn(0f, 1f) }
 }
 
 fun splitSessionByHour(

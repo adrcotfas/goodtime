@@ -21,6 +21,7 @@ import com.apps.adrcotfas.goodtime.common.WorkdayCalendar
 import com.apps.adrcotfas.goodtime.common.toEpochMilliseconds
 import com.apps.adrcotfas.goodtime.data.model.Label
 import com.apps.adrcotfas.goodtime.data.model.Session
+import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -146,20 +147,44 @@ class StatisticsDataTest {
         val now = LocalDateTime(2026, 8, 19, 15, 0).toEpochMilliseconds()
         val totals = computeStatisticsData(sessions, WorkdayCalendar(0, DayOfWeek.MONDAY, now)).overviewData
 
-        assertEquals(listOf(3L, 13L, 33L, 153L), listOf(totals.workToday, totals.workThisWeek, totals.workThisMonth, totals.workTotal))
-        assertEquals(listOf(100L, 300L, 700L, 1500L), listOf(totals.breakToday, totals.breakThisWeek, totals.breakThisMonth, totals.breakTotal))
-        assertEquals(
-            listOf(2L, 3L, 4L, 6L),
-            listOf(totals.workSessionsToday, totals.workSessionsThisWeek, totals.workSessionsThisMonth, totals.workSessionsTotal),
+        val expected =
+            mapOf(
+                OverviewDurationType.TODAY to PeriodTotals(3, 100, 2, mapOf("a" to 1, "b" to 2)),
+                OverviewDurationType.THIS_WEEK to PeriodTotals(13, 300, 3, mapOf("a" to 11, "b" to 2)),
+                OverviewDurationType.THIS_MONTH to PeriodTotals(33, 700, 4, mapOf("a" to 31, "b" to 2)),
+                OverviewDurationType.TOTAL to PeriodTotals(153, 1500, 6, mapOf("a" to 151, "b" to 0, Label.OTHERS_LABEL_NAME to 2)),
+            )
+        assertEquals(expected, totals)
+    }
+
+    @Test
+    fun noSessionsMeanZeroEverywhere() {
+        val now = LocalDateTime(2026, 8, 19, 15, 0).toEpochMilliseconds()
+        val data = computeStatisticsData(emptyList(), WorkdayCalendar(0, DayOfWeek.MONDAY, now))
+        assertEquals(OverviewDurationType.entries.associateWith { PeriodTotals() }, data.overviewData)
+        assertEquals((0..23).associateWith { 0f }, data.productiveHoursOfTheDay)
+    }
+
+    @Test
+    fun heatmapAndProductiveHoursAreRelativeToTheBusiest() {
+        fun work(
+            day: Int,
+            hour: Int,
+            duration: Long,
+        ) = Session.create(
+            timestamp = LocalDateTime(2026, 8, day, hour, 0).toEpochMilliseconds(),
+            duration = duration,
+            interruptions = 0,
+            label = "a",
+            isWork = true,
         )
-        assertEquals(
-            listOf(
-                mapOf("a" to 1L, "b" to 2L),
-                mapOf("a" to 11L, "b" to 2L),
-                mapOf("a" to 31L, "b" to 2L),
-                mapOf("a" to 151L, "b" to 0L, Label.OTHERS_LABEL_NAME to 2L),
-            ),
-            listOf(totals.workTodayPerLabel, totals.workThisWeekPerLabel, totals.workThisMonthPerLabel, totals.workTotalPerLabel),
-        )
+        val now = LocalDateTime(2026, 8, 19, 15, 0).toEpochMilliseconds()
+        val sessions = listOf(work(18, 10, 30), work(19, 10, 20), work(19, 12, 40))
+        val data = computeStatisticsData(sessions, WorkdayCalendar(0, DayOfWeek.MONDAY, now))
+
+        assertEquals(mapOf(LocalDate(2026, 8, 18) to 0.5f, LocalDate(2026, 8, 19) to 1f), data.heatmapData)
+        assertEquals(1f, data.productiveHoursOfTheDay.getValue(9))
+        assertEquals(0.8f, data.productiveHoursOfTheDay.getValue(11), 0.01f)
+        assertEquals(0f, data.productiveHoursOfTheDay.getValue(12))
     }
 }

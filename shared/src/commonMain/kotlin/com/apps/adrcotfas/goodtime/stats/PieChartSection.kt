@@ -66,20 +66,14 @@ import kotlin.time.Duration.Companion.minutes
 
 @Composable
 fun PieChartSection(
-    overviewData: SessionOverviewData,
+    overviewData: OverviewData,
     overviewDurationType: OverviewDurationType,
     onChangeType: (OverviewDurationType) -> Unit,
     typeNames: Map<OverviewDurationType, String>,
     selectedLabels: List<LabelData>,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val workPerLabel =
-        when (overviewDurationType) {
-            OverviewDurationType.TODAY -> overviewData.workTodayPerLabel.filterValues { it != 0L }
-            OverviewDurationType.THIS_WEEK -> overviewData.workThisWeekPerLabel.filterValues { it != 0L }
-            OverviewDurationType.THIS_MONTH -> overviewData.workThisMonthPerLabel.filterValues { it != 0L }
-            OverviewDurationType.TOTAL -> overviewData.workTotalPerLabel.filterValues { it != 0L }
-        }
+    val workPerLabel = overviewData.getValue(overviewDurationType).workPerLabel.filterValues { it != 0L }
 
     // Might happen when we toggle showing archived labels
     if (!selectedLabels

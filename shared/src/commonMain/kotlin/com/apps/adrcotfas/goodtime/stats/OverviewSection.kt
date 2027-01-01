@@ -47,7 +47,7 @@ import kotlin.time.Duration.Companion.minutes
 
 @Composable
 fun OverviewSection(
-    data: SessionOverviewData,
+    data: OverviewData,
     typeNames: Map<OverviewDurationType, String>,
     type: OverviewType,
     onTypeChanged: (OverviewType) -> Unit,
@@ -97,21 +97,12 @@ fun OverviewSection(
             verticalAlignment = Alignment.Bottom,
         ) {
             OverviewDurationType.entries.forEach { overviewType ->
+                val totals = data.getValue(overviewType)
                 val valueWork =
                     if (type == OverviewType.TIME) {
-                        when (overviewType) {
-                            OverviewDurationType.TODAY -> data.workToday
-                            OverviewDurationType.THIS_WEEK -> data.workThisWeek
-                            OverviewDurationType.THIS_MONTH -> data.workThisMonth
-                            OverviewDurationType.TOTAL -> data.workTotal
-                        }.minutes.formatOverview()
+                        totals.work.minutes.formatOverview()
                     } else {
-                        when (overviewType) {
-                            OverviewDurationType.TODAY -> data.workSessionsToday
-                            OverviewDurationType.THIS_WEEK -> data.workSessionsThisWeek
-                            OverviewDurationType.THIS_MONTH -> data.workSessionsThisMonth
-                            OverviewDurationType.TOTAL -> data.workSessionsTotal
-                        }.toString()
+                        totals.workSessions.toString()
                     }
 
                 OverviewTypeSection(
