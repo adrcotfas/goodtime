@@ -31,7 +31,6 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 data class SessionOverviewData(
     // TODO: consider including the color index in this map
@@ -58,6 +57,7 @@ typealias HeatmapData = Map<LocalDate, Float>
 typealias ProductiveHoursOfTheDay = Map<Int, Float>
 
 data class StatisticsData(
+    val today: LocalDate = Time.currentDateTime().date,
     val overviewData: SessionOverviewData = SessionOverviewData(),
     val heatmapData: HeatmapData = emptyMap(),
     val productiveHoursOfTheDay: ProductiveHoursOfTheDay = emptyMap(),
@@ -67,11 +67,12 @@ fun computeStatisticsData(
     sessions: List<Session>,
     firstDayOfWeek: DayOfWeek,
     secondOfDay: Int,
+    now: LocalDateTime = Time.currentDateTime(),
 ): StatisticsData {
-    val today = Time.startOfTodayAdjusted(secondOfDay)
-    val startOfThisWeekDate = Time.startOfThisWeekAdjusted(firstDayOfWeek, secondOfDay)
+    val today = Time.startOfTodayAdjusted(secondOfDay, now)
+    val startOfThisWeekDate = Time.startOfThisWeekAdjusted(firstDayOfWeek, secondOfDay, now)
     val startOfThisWeek = startOfThisWeekDate.toEpochMilliseconds()
-    val startOfThisMonthDate = Time.startOfThisMonth(secondOfDay)
+    val startOfThisMonthDate = Time.startOfThisMonth(secondOfDay, now)
     val startOfThisMonth = startOfThisMonthDate.toEpochMilliseconds()
 
     val workTodayPerLabel = mutableMapOf<String, Long>()
@@ -94,7 +95,7 @@ fun computeStatisticsData(
     var workTotal = 0L
     var breakTotal = 0L
 
-    val todayLocalDate = Time.currentDateTime().date
+    val todayLocalDate = Time.adjustedDate(now, secondOfDay)
     val oneYearAgoLocalDate = todayLocalDate.minus(DatePeriod(years = 1))
 
     val heatmapData = mutableMapOf<LocalDate, Float>()
@@ -112,7 +113,7 @@ fun computeStatisticsData(
     sessions.forEach { session ->
         if (session.isWork) {
             if (session.timestamp >= oneYearAgoMillis) {
-                val date = toLocalDateTime(session.timestamp - secondOfDay.seconds.inWholeMilliseconds).date
+                val date = Time.adjustedDate(toLocalDateTime(session.timestamp), secondOfDay)
                 heatmapData[date] = (heatmapData[date] ?: 0f) + session.duration
                 maxHeatMapValue = maxOf(maxHeatMapValue, heatmapData[date] ?: 0f)
 
@@ -192,6 +193,7 @@ fun computeStatisticsData(
         )
 
     return StatisticsData(
+        today = todayLocalDate,
         overviewData = overviewData,
         heatmapData = heatmapData,
         productiveHoursOfTheDay = productiveHoursOfTheDay,

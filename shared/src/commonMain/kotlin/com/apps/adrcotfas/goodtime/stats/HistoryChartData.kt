@@ -17,6 +17,7 @@
  */
 package com.apps.adrcotfas.goodtime.stats
 
+import com.apps.adrcotfas.goodtime.common.Time.adjustedDate
 import com.apps.adrcotfas.goodtime.common.Time.currentDateTime
 import com.apps.adrcotfas.goodtime.common.Time.toLocalDateTime
 import com.apps.adrcotfas.goodtime.common.firstDayOfThisQuarter
@@ -34,9 +35,9 @@ import com.apps.adrcotfas.goodtime.stats.HistoryChartData.Companion.NUM_YEARS
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlin.time.Duration.Companion.seconds
 
 data class HistoryChartData(
     val x: List<Long> = emptyList(),
@@ -59,8 +60,9 @@ fun computeHistoryChartData(
     type: HistoryIntervalType,
     overviewType: OverviewType,
     aggregate: Boolean,
+    now: LocalDateTime = currentDateTime(),
 ): HistoryChartData {
-    val today = currentDateTime().date
+    val today = adjustedDate(now, workDayStart)
 
     data class IterationData(
         val intervalStart: LocalDate,
@@ -140,7 +142,7 @@ fun computeHistoryChartData(
 
     sessions.forEach { session ->
         if (session.isWork) {
-            val date = toLocalDateTime(session.timestamp - workDayStart.seconds.inWholeMilliseconds).date
+            val date = adjustedDate(toLocalDateTime(session.timestamp), workDayStart)
             val label = if (aggregate) Label.DEFAULT_LABEL_NAME else session.label
             val dateToConsider =
                 when (type) {

@@ -53,14 +53,14 @@ fun Duration.formatOverview(): String {
 }
 
 object Time {
-    /** The day [now] belongs to: before the workday start it's still the previous day. */
-    private fun adjustedDate(
-        now: LocalDateTime,
+    /** The day [dateTime] belongs to: before the workday start it's still the previous day. */
+    fun adjustedDate(
+        dateTime: LocalDateTime,
         secondOfDay: Int,
-    ): LocalDate = if (now.time.toSecondOfDay() < secondOfDay) {
-        now.date.minus(DatePeriod(days = 1))
+    ): LocalDate = if (dateTime.time.toSecondOfDay() < secondOfDay) {
+        dateTime.date.minus(DatePeriod(days = 1))
     } else {
-        now.date
+        dateTime.date
     }
 
     private fun LocalDate.atWorkdayStart(secondOfDay: Int) = atTime(LocalTime.fromSecondOfDay(secondOfDay))

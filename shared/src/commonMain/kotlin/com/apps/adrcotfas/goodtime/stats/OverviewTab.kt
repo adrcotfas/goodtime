@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apps.adrcotfas.goodtime.bl.TimeUtils.getLocalizedMonthNamesForStats
-import com.apps.adrcotfas.goodtime.common.Time.currentDateTime
 import com.apps.adrcotfas.goodtime.common.isoWeekNumber
 import com.apps.adrcotfas.goodtime.data.settings.OverviewDurationType
 import com.apps.adrcotfas.goodtime.data.settings.OverviewType
@@ -53,7 +52,7 @@ fun OverviewTab(
     onChangePieChartOverviewType: (OverviewDurationType) -> Unit,
     historyChartViewModel: StatisticsHistoryViewModel,
 ) {
-    val currentDateTime = remember(statisticsData) { currentDateTime() }
+    val today = statisticsData.today
     val uiState by historyChartViewModel.uiState.collectAsStateWithLifecycle()
 
     val monthNames = remember { getLocalizedMonthNamesForStats() }
@@ -69,9 +68,9 @@ fun OverviewTab(
                 OverviewDurationType.THIS_WEEK to
                     stringResource(
                         Res.string.stats_week,
-                        currentDateTime.date.isoWeekNumber(),
+                        today.isoWeekNumber(),
                     ),
-                OverviewDurationType.THIS_MONTH to monthNames[currentDateTime.month.ordinal],
+                OverviewDurationType.THIS_MONTH to monthNames[today.month.ordinal],
                 OverviewDurationType.TOTAL to stringResource(Res.string.stats_total),
             )
 
@@ -93,6 +92,7 @@ fun OverviewTab(
         HeatmapSection(
             firstDayOfWeek,
             data = statisticsData.heatmapData,
+            endLocalDate = today,
         )
 
         if (uiState.selectedLabels.size > 1) {
